@@ -38,13 +38,14 @@ async function report(month) {
       SELECT
         i.id,
         i.name,
-        i.therapy_type AS "therapyType",
-        i.price::float8 AS amount
+        COALESCE(NULLIF(btrim(i.category), ''), i.therapy_type) AS "therapyType",
+        i.paid_price::float8 AS "paidPrice",
+        i.quantity
       FROM instruments i
-      WHERE i.price > 0
-        AND i.priced_at >= $1::timestamptz
-        AND i.priced_at < $2::timestamptz
-      ORDER BY i.priced_at DESC, i.name
+      WHERE i.paid_price > 0
+        AND i.paid_at >= $1::timestamptz
+        AND i.paid_at < $2::timestamptz
+      ORDER BY i.paid_at DESC, i.name
       `,
       priced,
     ),
@@ -52,15 +53,21 @@ async function report(month) {
 
   const categories = CATEGORIES.map((category) => {
     if (category.key === 'equipment') {
-      const items = equipment.rows.map((row) => ({
-        id: row.id,
-        label: row.name,
-        therapyType: row.therapyType,
-        amount: Number(row.amount) || 0,
-      }));
+      const items = equipment.rows.map((row) => {
+        const quantity = Number(row.quantity) || 0;
+        const paidPrice = Number(row.paidPrice) || 0;
+        return {
+          id: row.id,
+          label: row.name,
+          therapyType: row.therapyType,
+          quantity,
+          paidPrice,
+          amount: Math.round(paidPrice * quantity * 100) / 100,
+        };
+      });
       return {
         ...category,
-        total: items.reduce((sum, item) => sum + item.amount, 0),
+        total: Math.round(items.reduce((sum, item) => sum + item.amount, 0) * 100) / 100,
         items,
       };
     }
@@ -100,20 +107,6 @@ async function paymentRow(client, month, payment, userId) {
   const amount = money(payment.amount, 'Amount');
   if (!MANUAL.has(category)) throw fail(400, 'Choose salaries, rent, or services.');
   if (amount == null) throw fail(400, 'Enter the amount.');
-  if (category === 'salaries') {
-    const staffId = Number(payment.staffId);
-    if (!Number.isInteger(staffId)) throw fail(400, 'Choose who was paid.');
-    const found = await client.query('SELECT id, name FROM users WHERE id = $1', [staffId]);
-    if (!found.rows[0]) throw fail(400, 'Choose who was paid.');
-    await client.query(
-      `
-      INSERT INTO outcome_payments (month, category, label, amount, staff_id, created_by)
-      VALUES ($1, 'salaries', $2, $3, $4, $5)
-      `,
-      [month, found.rows[0].name, amount, found.rows[0].id, userId],
-    );
-    return;
-  }
   const label = text(payment.label, 160, 'Label');
   if (!label) throw fail(400, 'Say what this payment was for.');
   await client.query(

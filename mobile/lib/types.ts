@@ -74,6 +74,8 @@ export type OutcomeItem = {
   id: number;
   label: string;
   amount: number;
+  quantity?: number;
+  paidPrice?: number;
   staffId?: number | null;
   therapyType?: string | null;
 };
@@ -91,12 +93,22 @@ export type OutcomeMonth = {
   categories: OutcomeCategory[];
 };
 
+export type IncomePurchase = {
+  id: number;
+  date: string;
+  pharmacyId: number;
+  pharmacyName: string;
+  total: number;
+  items: { name: string; quantity: number; amount: number }[];
+};
+
 export type IncomeMonth = {
   month: string;
   from: string;
   to: string;
   total: number;
   categories: IncomeCategory[];
+  purchases: IncomePurchase[];
 };
 
 export type DashboardNamedCount = {
@@ -144,18 +156,83 @@ export type DocumentRow = {
   createdAt: string;
 };
 
+export type InstrumentInput = {
+  name: string;
+  summary: string;
+  description: string;
+  category: string;
+  price: number;
+  paidPrice: number;
+  quantity: number;
+  image?: PickedFile;
+};
+
 export type Instrument = {
   id: number;
+  category: string;
   therapyType: string;
   name: string;
+  summary: string;
+  description: string;
+  quantity: number;
   usedFor: string;
   price: number;
+  paidPrice: number;
   pricedAt?: string;
+  paidAt?: string | null;
   fileName: string | null;
   mimeType: string | null;
   hasImage: boolean;
   addedByName: string | null;
   createdAt: string;
+};
+
+export type PharmacyInput = {
+  name: string;
+  email: string;
+  phone: string;
+  governorate: string;
+  village: string;
+  mapLocation?: string | null;
+  lastVisit?: string | null;
+};
+
+export type Pharmacy = {
+  id: number;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  governorate: string;
+  village: string | null;
+  city: string | null;
+  address: string | null;
+  mapLocation: string | null;
+  lastVisit: string | null;
+};
+
+export type PharmacyOrderItem = {
+  id: number;
+  name: string;
+  quantity: number;
+  unitPrice: number;
+  listPrice: number;
+  discountPercent: number;
+  lineTotal: number;
+};
+
+export type PharmacyVisit = {
+  id: number;
+  pharmacyId: number;
+  pharmacyName: string;
+  visitedOn: string;
+  visitTime: string;
+};
+
+export type PharmacyOrder = {
+  id: number;
+  boughtOn: string;
+  items: PharmacyOrderItem[];
+  total: number;
 };
 
 export type PickedFile = {

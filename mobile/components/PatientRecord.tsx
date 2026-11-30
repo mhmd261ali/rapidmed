@@ -4,12 +4,12 @@ import { useFocusEffect, useRouter } from 'expo-router';
 
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { addMinutes, ageFrom, DURATIONS, formatLong, PATIENT_TYPES, PAYER_TYPES, START_TIMES, hasSessionQuota, latinRun, remainingSessions, todayISO } from '../lib/format';
+import { addMinutes, ageFrom, DURATIONS, formatLong, PAYER_TYPES, START_TIMES, hasSessionQuota, latinRun, remainingSessions, todayISO } from '../lib/format';
 import { useI18n } from '../lib/i18n';
 import { canEdit } from '../lib/permissions';
-import type { Doctor, Patient, Reservation, VisitStatus } from '../lib/types';
+import type { Patient, Reservation, VisitStatus } from '../lib/types';
 import { SessionCounts, SessionList } from './SessionList';
-import { Banner, Button, Chip, Field, TherapyPill, font, therapySurface } from './ui';
+import { Banner, Button, Chip, Field, font } from './ui';
 
 export function PatientRecord({ patientId, showBack }: { patientId: number; showBack?: boolean }) {
   const { user } = useAuth();
@@ -22,14 +22,10 @@ export function PatientRecord({ patientId, showBack }: { patientId: number; show
   const [sessionsAllotted, setSessionsAllotted] = useState<number | null>(null);
   const [therapy, setTherapy] = useState<string | null>(null);
   const [doctorId, setDoctorId] = useState<number | null>(null);
-  const [doctorName, setDoctorName] = useState<string | null>(null);
-  const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [editingCare, setEditingCare] = useState(false);
   const [therapyChoice, setTherapyChoice] = useState<string | null>(null);
-  const [doctorChoice, setDoctorChoice] = useState<number | null>(null);
   const [typeChoice, setTypeChoice] = useState<(typeof PAYER_TYPES)[number] | null>(null);
   const [allottedChoice, setAllottedChoice] = useState('');
-  const [sessionDoctorId, setSessionDoctorId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
@@ -44,11 +40,7 @@ export function PatientRecord({ patientId, showBack }: { patientId: number; show
   const load = useCallback(async () => {
     setError(null);
     try {
-      const [person, history, roster] = await Promise.all([
-        api.patient(patientId),
-        api.reservations({ patientId }),
-        api.doctors(),
-      ]);
+      const [person, history] = await Promise.all([api.patient(patientId), api.reservations({ patientId })]);
       const left = remainingSessions(person.patient.sessionsAllotted, person.patient.sessionCount);
       setPatient(person.patient);
       setNotes(person.patient.notes ?? '');
@@ -57,12 +49,8 @@ export function PatientRecord({ patientId, showBack }: { patientId: number; show
       setAllottedChoice(left != null ? String(left) : '');
       setTherapy(person.patient.therapyType ?? null);
       setDoctorId(person.patient.doctorId ?? null);
-      setDoctorName(person.patient.doctorName ?? null);
-      setSessionDoctorId(person.patient.doctorId ?? null);
-      setDoctors(roster.doctors);
       setEditingCare(false);
       setTherapyChoice(null);
-      setDoctorChoice(null);
       setTypeChoice(null);
       setVisits(history.reservations);
     } catch (reasonError) {
@@ -112,8 +100,6 @@ export function PatientRecord({ patientId, showBack }: { patientId: number; show
       setAllottedChoice(left != null ? String(left) : '');
       setTherapy(result.patient.therapyType ?? null);
       setDoctorId(result.patient.doctorId ?? null);
-      setDoctorName(result.patient.doctorName ?? null);
-      setSessionDoctorId(result.patient.doctorId ?? null);
       return true;
     } catch (reasonError) {
       setError(reasonError instanceof Error ? reasonError.message : 'Could not save the record.');
@@ -123,29 +109,22 @@ export function PatientRecord({ patientId, showBack }: { patientId: number; show
 
   function beginCareEdit() {
     setTherapyChoice(therapy);
-    setDoctorChoice(doctorId);
     setTypeChoice(patientType);
     const left = remainingSessions(sessionsAllotted, patient?.sessionCount);
     setAllottedChoice(left != null ? String(left) : '');
     setEditingCare(true);
   }
 
-  function chooseTherapy(item: string) {
-    setTherapyChoice(item);
-    setDoctorChoice((current) => (doctors.some((doctor) => doctor.id === current && doctor.therapyType === item) ? current : null));
-  }
-
   function cancelCareEdit() {
     setEditingCare(false);
     setTherapyChoice(null);
-    setDoctorChoice(null);
     setTypeChoice(null);
     const left = remainingSessions(sessionsAllotted, patient?.sessionCount);
     setAllottedChoice(left != null ? String(left) : '');
   }
 
   async function saveCare() {
-    if (!therapyChoice || !typeChoice) return;
+    if (!typeChoice) return;
     const covered = hasSessionQuota(typeChoice);
     const left = covered ? Number(allottedChoice.trim()) : null;
     if (covered && (allottedChoice.trim() === '' || !Number.isInteger(left) || (left ?? 0) < 0)) {
@@ -154,8 +133,7 @@ export function PatientRecord({ patientId, showBack }: { patientId: number; show
     }
     const allotted = covered ? (patient?.sessionCount ?? 0) + (left ?? 0) : null;
     const saved = await saveRecord({
-      therapyType: therapyChoice,
-      doctorId: doctorChoice,
+      therapyType: therapy,
       patientType: typeChoice,
       sessionsAllotted: allotted,
     });
@@ -168,10 +146,6 @@ export function PatientRecord({ patientId, showBack }: { patientId: number; show
       setError('That session runs past midnight.');
       return;
     }
-    if (therapy && !sessionDoctorId) {
-      setError('Choose the doctor for this therapy.');
-      return;
-    }
     setError(null);
     try {
       await api.createReservation({
@@ -181,7 +155,6 @@ export function PatientRecord({ patientId, showBack }: { patientId: number; show
         endTime: end,
         reason: reason.trim() || null,
         notes: sessionNotes.trim() || null,
-        doctorId: sessionDoctorId,
         status: editable ? status : 'scheduled',
       });
       setReason('');
@@ -199,11 +172,7 @@ export function PatientRecord({ patientId, showBack }: { patientId: number; show
   const allottedDirty =
     hasSessionQuota(typeChoice) &&
     allottedChoice.trim() !== (remaining != null ? String(remaining) : '');
-  const careChanged =
-    therapyChoice !== therapy ||
-    doctorChoice !== doctorId ||
-    typeChoice !== patientType ||
-    allottedDirty;
+  const careChanged = therapyChoice !== therapy || typeChoice !== patientType || allottedDirty;
   const upcoming = visits.filter((visit) => visit.scheduledDate >= today && visit.status === 'scheduled');
   const history = visits
     .filter((visit) => !upcoming.some((item) => item.id === visit.id))
@@ -236,7 +205,6 @@ export function PatientRecord({ patientId, showBack }: { patientId: number; show
                 {patient.fullName}
               </Text>
             </View>
-            <TherapyPill therapy={therapy} />
           </View>
           <Text style={font.sans} className="mt-2 text-base leading-6 text-mute">
             {[age != null ? (age === 1 ? t('1 year') : t('{n} years', { n: age })) : null, patient.gender ? t(patient.gender) : null, patient.dateOfBirth ? formatLong(patient.dateOfBirth) : null]
@@ -258,49 +226,19 @@ export function PatientRecord({ patientId, showBack }: { patientId: number; show
             </Text>
           </Pressable>
 
-          <View className="mt-5 rounded-2xl border p-4" style={therapySurface(therapy)}>
+          <View className="mt-5 rounded-2xl border border-line bg-card p-4">
             <View className="mb-2 flex-row items-center justify-between">
               <Text style={font.medium} className="text-xs uppercase tracking-widest text-moss">
-                {t('Therapy')}
+                {t('Patient type')}
               </Text>
               {editingCare ? null : (
-                <Pressable accessibilityRole="button" accessibilityLabel="Edit therapy, doctor, and type" onPress={beginCareEdit}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Edit patient type" onPress={beginCareEdit}>
                   <Text style={font.medium} className="text-sm text-moss">
                     {t('Edit')}
                   </Text>
                 </Pressable>
               )}
             </View>
-            {editingCare ? (
-              <View className="flex-row flex-wrap">
-                {PATIENT_TYPES.map((item) => (
-                  <Chip key={item} label={item} active={therapyChoice === item} onPress={() => chooseTherapy(item)} />
-                ))}
-              </View>
-            ) : (
-              <Text style={font.sans} className="text-base text-ink">
-                {therapy ? t(therapy) : t('No therapy yet.')}
-              </Text>
-            )}
-            <Text style={font.medium} className="mb-2 mt-4 text-xs uppercase tracking-widest text-moss">
-              {t('Doctor')}
-            </Text>
-            {editingCare ? (
-              <View className="flex-row flex-wrap">
-                {doctors
-                  .filter((doctor) => doctor.therapyType === therapyChoice)
-                  .map((doctor) => (
-                    <Chip key={doctor.id} label={doctor.name} raw active={doctorChoice === doctor.id} onPress={() => setDoctorChoice(doctor.id)} />
-                  ))}
-              </View>
-            ) : (
-              <Text style={[font.sans, nameAlign]} className="text-base text-ink">
-                {doctorName || t('No doctor yet.')}
-              </Text>
-            )}
-            <Text style={font.medium} className="mb-2 mt-4 text-xs uppercase tracking-widest text-moss">
-              {t('Patient type')}
-            </Text>
             {editingCare ? (
               <View>
                 <View className="flex-row flex-wrap">
@@ -322,7 +260,7 @@ export function PatientRecord({ patientId, showBack }: { patientId: number; show
                 <View className="mt-3 flex-row">
                   {careChanged ? (
                     <View className="me-3 flex-1">
-                      <Button label="Save" disabled={!therapyChoice || !typeChoice} onPress={() => void saveCare()} />
+                      <Button label="Save" disabled={!typeChoice} onPress={() => void saveCare()} />
                     </View>
                   ) : null}
                   <View className="flex-1">
@@ -408,26 +346,6 @@ export function PatientRecord({ patientId, showBack }: { patientId: number; show
                   <Chip key={minutes} label={`${minutes} min`} active={duration === minutes} onPress={() => setDuration(minutes)} />
                 ))}
               </View>
-              {therapy ? (
-                <>
-                  <Text style={font.medium} className="mb-2 text-xs uppercase tracking-widest text-moss">
-                    {t('Doctor')}
-                  </Text>
-                  <View className="flex-row flex-wrap">
-                    {doctors
-                      .filter((doctor) => doctor.therapyType === therapy)
-                      .map((doctor) => (
-                        <Chip
-                          key={doctor.id}
-                          label={doctor.name}
-                          raw
-                          active={sessionDoctorId === doctor.id}
-                          onPress={() => setSessionDoctorId(doctor.id)}
-                        />
-                      ))}
-                  </View>
-                </>
-              ) : null}
               <Field label="Reason" value={reason} onChangeText={setReason} placeholder="Follow-up, review, intake" />
               <Field label="Session note" value={sessionNotes} onChangeText={setSessionNotes} multiline placeholder="What was covered" />
               {editable ? (

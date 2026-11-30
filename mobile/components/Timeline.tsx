@@ -4,7 +4,7 @@ import { Pressable, Text, View } from 'react-native';
 import { formatClock, latinRun, minutesOf } from '../lib/format';
 import { useI18n } from '../lib/i18n';
 import type { Reservation } from '../lib/types';
-import { font, therapyTone } from './ui';
+import { font } from './ui';
 
 const OPEN = 7 * 60;
 const CLOSE = 19 * 60;
@@ -139,7 +139,6 @@ export function Timeline({
                   />
                 ))}
                 {placed.map((visit) => {
-                  const tone = therapyTone(visit.therapyType);
                   const left = (minutesOf(visit.startTime) - dayStart) * PX + 4;
                   const block = Math.max((minutesOf(visit.endTime) - minutesOf(visit.startTime)) * PX - 8, 56);
                   const selected = visit.id === selectedId;
@@ -154,25 +153,25 @@ export function Timeline({
                         width: block,
                         top: visit.col * LANE + 8,
                         height: LANE - 8,
-                        backgroundColor: tone.bg,
-                        borderTopColor: tone.line,
+                        backgroundColor: '#E5F4F8',
+                        borderTopColor: '#03B6D4',
                         borderTopWidth: 4,
                         borderWidth: selected ? 2 : 0,
-                        borderColor: '#0f5c5e',
+                        borderColor: '#02376A',
                         opacity: visit.status === 'cancelled' ? 0.6 : 1,
                         paddingHorizontal: 8,
                         paddingTop: 8,
                       }}
                       className="overflow-hidden rounded-lg"
                     >
-                      <Text style={[font.medium, { color: tone.fg, fontVariant: ['tabular-nums'] }]} className="text-xs" numberOfLines={1}>
+                      <Text style={[font.medium, { color: '#02376A', fontVariant: ['tabular-nums'] }]} className="text-xs" numberOfLines={1}>
                         {latinRun(`${visit.startTime}–${visit.endTime}`)}
                       </Text>
-                      <Text style={[font.semibold, nameAlign, { color: tone.fg }]} className="text-sm" numberOfLines={1}>
+                      <Text style={[font.semibold, nameAlign, { color: '#06243F' }]} className="text-sm" numberOfLines={1}>
                         {visit.patientName}
                       </Text>
-                      {block > 108 && visit.reason ? (
-                        <Text style={[font.sans, { color: tone.fg }]} className="text-xs" numberOfLines={1}>
+                      {block > 108 && visit.reason && !['Occupational therapy', 'Speech therapy', 'Physiotherapy'].includes(visit.reason) ? (
+                        <Text style={[font.sans, { color: '#06243F' }]} className="text-xs" numberOfLines={1}>
                           {visit.reason}
                         </Text>
                       ) : null}

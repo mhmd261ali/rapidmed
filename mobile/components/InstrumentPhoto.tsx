@@ -3,7 +3,7 @@ import { Image, Platform, View } from 'react-native';
 
 import { getToken, serverUrl } from '../lib/api';
 
-export function InstrumentPhoto({ id, size = 96 }: { id: number; size?: number }) {
+export function InstrumentPhoto({ id, size = 96, reload = 0 }: { id: number; size?: number; reload?: number }) {
   const [source, setSource] = useState<{ uri: string; headers?: { Authorization: string } } | null>(null);
 
   useEffect(() => {
@@ -36,7 +36,7 @@ export function InstrumentPhoto({ id, size = 96 }: { id: number; size?: number }
     <Image
       source={source}
       accessibilityIgnoresInvertColors
-      style={{ width: size, height: size, borderRadius: 12, backgroundColor: '#d7f4f4' }}
+      style={{ width: size, height: size, borderRadius: 12, backgroundColor: '#D7F3FA' }}
     />
   );
 }

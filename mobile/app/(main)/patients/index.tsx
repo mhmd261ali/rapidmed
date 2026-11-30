@@ -3,10 +3,10 @@ import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 
 import { Screen } from '../../../components/Screen';
-import { Banner, Chip, DateField, Field, FilterIcon, PageTitle, TherapyPill, font, therapySurface } from '../../../components/ui';
+import { Banner, Chip, DateField, Field, FilterIcon, PageTitle, font } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { plural, useI18n } from '../../../lib/i18n';
-import { GENDERS, PATIENT_TYPES, PAYER_TYPES, WIDE, addDays, hasSessionQuota, sessionQuotaLabel, todayISO } from '../../../lib/format';
+import { GENDERS, PAYER_TYPES, WIDE, addDays, hasSessionQuota, sessionQuotaLabel, todayISO } from '../../../lib/format';
 import type { Patient } from '../../../lib/types';
 const SORTS = [
   { id: 'name-asc', label: 'Name A–Z' },
@@ -30,7 +30,6 @@ export default function PatientsScreen() {
   const wide = width >= WIDE;
   const [query, setQuery] = useState('');
   const [patients, setPatients] = useState<Patient[]>([]);
-  const [type, setType] = useState('All');
   const [payer, setPayer] = useState('All');
   const [gender, setGender] = useState('All');
   const [sort, setSort] = useState<SortId>('name-asc');
@@ -59,12 +58,11 @@ export default function PatientsScreen() {
 
   const visible = useMemo(() => {
     const filtered = patients.filter((patient) => {
-      const typeMatch = type === 'All' || (patient.reasons ?? []).some((reason) => reason.toLowerCase() === type.toLowerCase());
       const payerMatch = payer === 'All' || patient.patientType === payer;
       const genderMatch = gender === 'All' || patient.gender === gender;
       const chosenDate = DATE.test(nextDate) ? nextDate : '';
       const dateMatch = !chosenDate || nextSessionDate(patient) === chosenDate;
-      return typeMatch && payerMatch && genderMatch && dateMatch;
+      return payerMatch && genderMatch && dateMatch;
     });
     return filtered.sort((left, right) => {
       if (sort === 'sessions-desc' || sort === 'sessions-asc') {
@@ -74,7 +72,7 @@ export default function PatientsScreen() {
       const byName = left.fullName.localeCompare(right.fullName);
       return sort === 'name-desc' ? -byName : byName;
     });
-  }, [patients, type, payer, gender, sort, nextDate]);
+  }, [patients, payer, gender, sort, nextDate]);
 
   const list = (
     <View className={wide ? 'me-8 flex-1' : ''}>
@@ -89,8 +87,7 @@ export default function PatientsScreen() {
             key={patient.id}
             accessibilityRole="button"
             onPress={() => router.push({ pathname: '/patients/[id]', params: { id: String(patient.id) } })}
-            className="mb-2 rounded-2xl border px-4 py-3"
-            style={therapySurface(patient.therapyType)}
+            className="mb-2 rounded-2xl border border-line bg-card px-4 py-3"
           >
             <View className="flex-row items-start justify-between">
               <View className="me-3 flex-1">
@@ -107,7 +104,6 @@ export default function PatientsScreen() {
                   {patient.nextVisit ? ` · Next ${patient.nextVisit}` : ''}
                 </Text>
               </View>
-              <TherapyPill therapy={patient.therapyType} />
             </View>
           </Pressable>
         ))
@@ -118,15 +114,6 @@ export default function PatientsScreen() {
   const filters = (
     <View className={`rounded-2xl border border-line bg-card p-4 ${wide ? 'w-80' : 'mb-6'}`}>
       <Text style={font.medium} className="mb-2 text-xs uppercase tracking-widest text-moss">
-        Type
-      </Text>
-      <View className="flex-row flex-wrap">
-        <Chip label="All" active={type === 'All'} onPress={() => setType('All')} />
-        {PATIENT_TYPES.map((item) => (
-          <Chip key={item} label={item} active={type === item} onPress={() => setType(item)} />
-        ))}
-      </View>
-      <Text style={font.medium} className="mb-2 mt-3 text-xs uppercase tracking-widest text-moss">
         {t('Patient type')}
       </Text>
       <View className="flex-row flex-wrap">
@@ -191,7 +178,7 @@ export default function PatientsScreen() {
               onPress={() => setFiltersOpen((open) => !open)}
               className={`mt-2 h-10 w-10 items-center justify-center rounded-full ${filtersOpen ? 'bg-pine' : 'border border-line bg-card'}`}
             >
-              <FilterIcon color={filtersOpen ? '#ffffff' : '#0f5c5e'} />
+              <FilterIcon color={filtersOpen ? '#ffffff' : '#02376A'} />
             </Pressable>
           )}
         </View>

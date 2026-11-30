@@ -2,20 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 
-const ITEMS = [
-  ['Occupational therapy', 'Weighted vest', 'Gives steady pressure so a child can sit and work.', [75, 187, 188]],
-  ['Occupational therapy', 'Therapy putty', 'Builds hand strength, pinch, and finger isolation.', [15, 92, 94]],
-  ['Occupational therapy', 'Sensory brush', 'Deep pressure before a session to help regulation.', [154, 220, 220]],
-  ['Occupational therapy', 'Pegboard', 'Fine motor control and grading of force.', [212, 241, 240]],
-  ['Speech therapy', 'Picture cards', 'Naming, describing, and building sentences.', [224, 154, 69]],
-  ['Speech therapy', 'Oral motor kit', 'Lip, jaw, and tongue exercises.', [138, 78, 18]],
-  ['Speech therapy', 'Articulation mirror', 'Lets the patient see how sounds are made.', [240, 203, 160]],
-  ['Speech therapy', 'Story sequence cards', 'Practice narrative order and retelling.', [255, 228, 196]],
-  ['Physiotherapy', 'Gait belt', 'Safe support during standing and walking.', [61, 154, 98]],
-  ['Physiotherapy', 'Resistance bands', 'Strength and stretch work for limbs and core.', [27, 107, 64]],
-  ['Physiotherapy', 'Balance pad', 'Stability, ankle control, and proprioception.', [163, 212, 180]],
-  ['Physiotherapy', 'Therapy ball', 'Core work, sitting balance, and weight shift.', [212, 240, 220]],
-];
+const ITEMS = [];
 
 function crc32(buf) {
   let crc = -1;

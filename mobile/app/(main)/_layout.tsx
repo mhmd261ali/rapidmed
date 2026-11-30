@@ -4,11 +4,9 @@ import { Redirect, Slot, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MobileHeader, SideNav } from '../../components/Nav';
-import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
-import { WIDE, minutesOf, todayISO } from '../../lib/format';
-import { publishPendingCount, subscribePendingCount } from '../../lib/pendingBadge';
+import { WIDE } from '../../lib/format';
 
 export default function MainLayout() {
   const { user, ready, signOut } = useAuth();
@@ -17,44 +15,11 @@ export default function MainLayout() {
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
   const wide = width >= WIDE;
-  const [pendingCount, setPendingCount] = useState(0);
-  const [sessionNow, setSessionNow] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-
-  useEffect(() => subscribePendingCount(setPendingCount), []);
 
   useEffect(() => {
     setMenuOpen(false);
   }, [pathname, wide]);
-
-  useEffect(() => {
-    if (!user) return;
-    let active = true;
-    const look = () => {
-      api.reservations({ pending: true }).then((data) => {
-        if (active) publishPendingCount(data.reservations.length);
-      }).catch(() => {});
-      api.reservations({ date: todayISO() }).then((data) => {
-        if (!active) return;
-        const now = new Date();
-        const minute = now.getHours() * 60 + now.getMinutes();
-        const anyUser = user.role === 'admin';
-        setSessionNow(
-          data.reservations.some((visit) => {
-            if (visit.status === 'cancelled') return false;
-            if (!anyUser && visit.doctorId !== user.id) return false;
-            return minutesOf(visit.startTime) <= minute && minutesOf(visit.endTime) > minute;
-          }),
-        );
-      }).catch(() => {});
-    };
-    look();
-    const timer = setInterval(look, 30000);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, [user, pathname]);
 
   if (!ready) return <View className="flex-1 bg-paper" />;
   if (!user) return <Redirect href="/login" />;
@@ -62,8 +27,6 @@ export default function MainLayout() {
   const sideNav = (
     <SideNav
       user={user}
-      pendingCount={pendingCount}
-      sessionNow={sessionNow}
       insetTop={wide ? insets.top : 16}
       insetBottom={insets.bottom}
       brand={wide}
@@ -87,7 +50,7 @@ export default function MainLayout() {
                 accessibilityLabel={t('Close menu')}
                 onPress={() => setMenuOpen(false)}
                 className="flex-1"
-                style={{ backgroundColor: 'rgba(18, 48, 51, 0.4)' }}
+                style={{ backgroundColor: 'rgba(6, 36, 63, 0.4)' }}
               />
             </View>
           ) : null}

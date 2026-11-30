@@ -3,7 +3,7 @@ import { Platform, Pressable, Text, View, useWindowDimensions } from 'react-nati
 import { useFocusEffect, useRouter } from 'expo-router';
 
 import { Screen } from '../../components/Screen';
-import { Banner, MonthField, font, therapyTone } from '../../components/ui';
+import { Banner, MonthField, font } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { formatMoney, latinRun, monthISO, shiftMonthISO } from '../../lib/format';
@@ -33,10 +33,10 @@ const PANEL =
   Platform.OS === 'web'
     ? ({
         backgroundColor: '#ffffff',
-        boxShadow: '0 12px 32px rgba(15, 92, 94, 0.07)',
+        boxShadow: '0 12px 32px rgba(2, 55, 106, 0.08)',
         borderRadius: 24,
       } as const)
-    : { backgroundColor: '#ffffff', borderRadius: 24, borderWidth: 1, borderColor: '#c9e4e4' };
+    : { backgroundColor: '#ffffff', borderRadius: 24, borderWidth: 1, borderColor: '#C5D7E4' };
 
 type IconName = 'calendar' | 'close' | 'people' | 'cash' | 'outcome' | 'users' | 'check' | 'progress' | 'clock';
 
@@ -179,33 +179,6 @@ function StatCard({
   );
 }
 
-function Pill({ label, tone }: { label: string; tone: 'ok' | 'warn' | 'mute' }) {
-  const { t } = useI18n();
-  const bg = tone === 'ok' ? '#dcfce7' : tone === 'warn' ? '#ffedd5' : '#eef4f4';
-  const fg = tone === 'ok' ? '#15803d' : tone === 'warn' ? '#c2410c' : '#5c7576';
-  return (
-    <View className="self-start rounded-full px-2.5 py-1" style={{ backgroundColor: bg }}>
-      <Text style={[font.medium, { color: fg }]} className="text-xs">
-        {t(label)}
-      </Text>
-    </View>
-  );
-}
-
-function Bar({ value, color }: { value: number; color: string }) {
-  const width = Math.max(0, Math.min(100, value));
-  return (
-    <View>
-      <Text style={[font.medium, { color, fontVariant: ['tabular-nums'] }]} className="mb-1 text-xs">
-        {width}%
-      </Text>
-      <View className="overflow-hidden rounded-full" style={{ height: 8, backgroundColor: '#eef4f4' }}>
-        <View className="rounded-full" style={{ height: 8, width: `${width}%`, backgroundColor: color }} />
-      </View>
-    </View>
-  );
-}
-
 function MixChip({ label, value, color, icon }: { label: string; value: number; color: string; icon: IconName }) {
   const { t } = useI18n();
   return (
@@ -254,10 +227,8 @@ export default function DashboardScreen() {
   const cancelled = report?.cancelled ?? 0;
   const therapists = report?.therapists ?? [];
   const patients = report?.patients ?? [];
-  const therapies = report?.therapies ?? [];
   const withVisits = patients.filter((person) => person.sessions > 0).length;
   const mix = totalSessions ? percent(completed, totalSessions) : 0;
-  const assigned = therapies.filter((item) => item.name !== 'Unassigned');
   const topPatients = patients.slice(0, 8);
 
   const stats = [
@@ -274,10 +245,10 @@ export default function DashboardScreen() {
       label: 'Cancelled',
       value: String(cancelled),
       hint: t('{n} upcoming', { n: scheduled }),
-      hintColor: '#2eb5c0',
-      tint: '#e5f7fb',
+      hintColor: '#0296B5',
+      tint: '#E5F6FA',
       icon: 'close' as const,
-      iconColor: '#2eb5c0',
+      iconColor: '#0296B5',
     },
     {
       label: 'Patients',
@@ -314,10 +285,10 @@ export default function DashboardScreen() {
             label: 'Therapists',
             value: String(therapists.length),
             hint: 'On the desk',
-            hintColor: '#0f5c5e',
-            tint: '#e7f3f4',
+            hintColor: '#02376A',
+            tint: '#E7F1F6',
             icon: 'users' as const,
-            iconColor: '#0f5c5e',
+            iconColor: '#02376A',
           },
         ]),
   ];
@@ -362,103 +333,8 @@ export default function DashboardScreen() {
         ))}
       </View>
 
-      <View className={wide ? 'mb-5 flex-row items-start' : 'mb-5'}>
-        <View className={wide ? 'me-4 flex-1' : 'mb-4'} style={PANEL}>
-          <View className="px-5 pb-2 pt-5">
-            <Text style={font.semibold} className="text-lg text-ink">
-              {t('Therapies')}
-            </Text>
-          </View>
-          {wide ? (
-            <View className="flex-row px-5 pb-2">
-              <Text style={font.medium} className="flex-1 text-xs uppercase tracking-wide text-mute">
-                {t('Name')}
-              </Text>
-              <Text style={font.medium} className="w-24 text-xs uppercase tracking-wide text-mute">
-                {t('Share')}
-              </Text>
-              <Text style={font.medium} className="w-24 text-xs uppercase tracking-wide text-mute">
-                {t('Status')}
-              </Text>
-              {showIncome ? (
-                <>
-                  <Text style={font.medium} className="w-20 text-right text-xs uppercase tracking-wide text-mute">
-                    {t('Income')}
-                  </Text>
-                  <Text style={font.medium} className="w-24 text-right text-xs uppercase tracking-wide text-mute">
-                    {t('Expenses')}
-                  </Text>
-                </>
-              ) : (
-                <Text style={font.medium} className="w-16 text-right text-xs uppercase tracking-wide text-mute">
-                  {t('Sessions')}
-                </Text>
-              )}
-            </View>
-          ) : null}
-          {therapies.map((therapy) => {
-            const share = percent(therapy.completed ?? 0, therapy.sessions);
-            const tone = therapyTone(therapy.name);
-            const active = therapy.sessions > 0;
-            const pill = (
-              <Pill
-                label={therapy.name === 'Unassigned' ? 'Unassigned' : active ? 'Active' : 'Quiet'}
-                tone={therapy.name === 'Unassigned' ? 'warn' : active ? 'ok' : 'mute'}
-              />
-            );
-            if (!wide) {
-              return (
-                <View key={therapy.name} className="border-t border-line px-5 py-3.5" style={{ backgroundColor: tone.bg }}>
-                  <View className="mb-2 flex-row items-center justify-between">
-                    <View className="me-3 flex-1">
-                      <Text style={font.semibold} className="text-sm text-ink">
-                        {t(therapy.name)}
-                      </Text>
-                      <Text style={font.sans} className="mt-0.5 text-xs text-mute">
-                        {therapy.sessions === 1 ? t('1 session') : t('{n} sessions', { n: therapy.sessions })}
-                        {showIncome ? ` · ${t('income {income}', { income: dollars(therapy.income) })} · ${t('expenses {expenses}', { expenses: dollars(therapy.outcome) })}` : ''}
-                      </Text>
-                    </View>
-                    {pill}
-                  </View>
-                  <Bar value={share} color={tone.mark} />
-                </View>
-              );
-            }
-            return (
-              <View key={therapy.name} className="flex-row items-center border-t border-line px-5 py-3.5" style={{ backgroundColor: tone.bg }}>
-                <View className="me-3 flex-1">
-                  <Text style={font.semibold} className="text-sm text-ink">
-                    {t(therapy.name)}
-                  </Text>
-                  <Text style={font.sans} className="mt-0.5 text-xs text-mute">
-                    {therapy.sessions === 1 ? t('1 session') : t('{n} sessions', { n: therapy.sessions })}
-                  </Text>
-                </View>
-                <View className="w-24 pe-3">
-                  <Bar value={share} color={tone.mark} />
-                </View>
-                <View className="w-24">{pill}</View>
-                {showIncome ? (
-                  <>
-                    <Text style={[font.semibold, { fontVariant: ['tabular-nums'] }]} className="w-20 text-right text-sm text-ink">
-                      {dollars(therapy.income)}
-                    </Text>
-                    <Text style={[font.semibold, { fontVariant: ['tabular-nums'], color: '#9b3b36' }]} className="w-24 text-right text-sm">
-                      {dollars(therapy.outcome)}
-                    </Text>
-                  </>
-                ) : (
-                  <Text style={[font.semibold, { fontVariant: ['tabular-nums'] }]} className="w-16 text-right text-sm text-ink">
-                    {String(therapy.sessions)}
-                  </Text>
-                )}
-              </View>
-            );
-          })}
-        </View>
-
-        <View className={wide ? 'w-80' : ''} style={PANEL}>
+      <View className="mb-5">
+        <View style={PANEL}>
           <View className="p-5">
             <Text style={font.semibold} className="text-lg text-ink">
               {t('Session mix')}
@@ -469,21 +345,6 @@ export default function DashboardScreen() {
             <Text style={font.sans} className="mb-4 text-sm text-mute">
               {t('completed of booked sessions')}
             </Text>
-            <View className="mb-4 flex-row">
-              {assigned.map((therapy, index) => (
-                <View key={therapy.name} className={index === assigned.length - 1 ? 'flex-1' : 'me-1.5 flex-1'}>
-                  <View className="mb-1 h-1.5 overflow-hidden rounded-full" style={{ backgroundColor: '#eef4f4' }}>
-                    <View
-                      className="h-1.5 rounded-full"
-                      style={{ width: `${percent(therapy.sessions, totalSessions)}%`, backgroundColor: therapyTone(therapy.name).mark }}
-                    />
-                  </View>
-                  <Text style={font.medium} className="text-center text-xs text-mute">
-                    {percent(therapy.sessions, totalSessions)}%
-                  </Text>
-                </View>
-              ))}
-            </View>
             <View className="flex-row" style={{ marginHorizontal: -4 }}>
               <View className="flex-1" style={{ paddingHorizontal: 4 }}>
                 <MixChip label="Completed" value={completed} color="#22a06b" icon="check" />
@@ -493,64 +354,11 @@ export default function DashboardScreen() {
               </View>
             </View>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push('/reserve')}
-            className="m-5 mt-0 overflow-hidden rounded-2xl px-5 py-4"
-            style={{ backgroundColor: '#0f5c5e' }}
-          >
-            <Text style={font.display} className="text-2xl text-card">
-              {t('Book the next visit')}
-            </Text>
-            <Text style={font.sans} className="mt-1 text-sm text-sand">
-              {t('Open the booking desk')}
-            </Text>
-          </Pressable>
         </View>
       </View>
 
-      <View className={wide ? 'flex-row items-start' : ''}>
-        <View className={wide ? 'me-4 flex-1' : 'mb-4'} style={PANEL}>
-          <View className="px-5 pb-2 pt-5">
-            <Text style={font.semibold} className="text-lg text-ink">
-              {t('Therapists')}
-            </Text>
-          </View>
-          {therapists.length === 0 ? (
-            <Text style={font.sans} className="px-5 pb-5 text-sm text-mute">
-              {t('No therapists on the desk yet.')}
-            </Text>
-          ) : (
-            therapists.map((person) => {
-              const tone = therapyTone(person.therapyType);
-              return (
-                <View key={person.id} className="flex-row items-center border-t border-line px-5 py-3" style={{ backgroundColor: tone.bg }}>
-                  <View
-                    className="me-3 h-10 w-10 items-center justify-center rounded-full"
-                    style={{ backgroundColor: tone.mark }}
-                  >
-                    <Text style={font.semibold} className="text-sm text-card">
-                      {initials(person.name ?? 'T')}
-                    </Text>
-                  </View>
-                  <View className="me-3 flex-1">
-                    <Text style={[font.semibold, nameAlign]} className="text-sm text-ink">
-                      {person.name}
-                    </Text>
-                    <Text style={[font.sans, nameAlign]} className="text-xs text-mute">
-                      {t(tone.label)}
-                    </Text>
-                  </View>
-                  <Text style={[font.semibold, { fontVariant: ['tabular-nums'] }]} className="text-sm text-ink">
-                    {person.sessions}
-                  </Text>
-                </View>
-              );
-            })
-          )}
-        </View>
-
-        <View className={wide ? 'flex-1' : ''} style={PANEL}>
+      <View>
+        <View style={PANEL}>
           <View className="flex-row items-center justify-between px-5 pb-2 pt-5">
             <Text style={font.semibold} className="text-lg text-ink">
               {t('Patients')}
@@ -567,29 +375,21 @@ export default function DashboardScreen() {
             </Text>
           ) : (
             topPatients.map((person) => {
-              const tone = therapyTone(person.therapyType);
               return (
                 <Pressable
                   key={person.id}
                   accessibilityRole="button"
                   onPress={() => router.push(`/patients/${person.id}`)}
-                  className="flex-row items-center border-t border-line px-5 py-3"
-                  style={{ backgroundColor: tone.bg }}
+                  className="flex-row items-center border-t border-line bg-card px-5 py-3"
                 >
-                  <View
-                    className="me-3 h-10 w-10 items-center justify-center rounded-full"
-                    style={{ backgroundColor: tone.mark }}
-                  >
-                    <Text style={font.semibold} className="text-sm text-card">
+                  <View className="me-3 h-10 w-10 items-center justify-center rounded-full bg-sand">
+                    <Text style={font.semibold} className="text-sm text-pine">
                       {initials(person.fullName ?? 'P')}
                     </Text>
                   </View>
                   <View className="me-3 flex-1">
                     <Text style={[font.semibold, nameAlign]} className="text-sm text-ink">
                       {person.fullName}
-                    </Text>
-                    <Text style={[font.sans, nameAlign]} className="text-xs text-mute">
-                      {t(tone.label)}
                     </Text>
                   </View>
                   <Text style={[font.semibold, { fontVariant: ['tabular-nums'] }]} className="text-sm text-ink">

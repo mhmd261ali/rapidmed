@@ -160,7 +160,6 @@ router.post(
       const openSlot = Boolean(req.body.openSlot);
       const therapy = therapyOf(schedule.reason) || therapyOf(found.rows[0].therapy_type);
       const doctor = await doctorFor(req.body.doctorId, therapy);
-      if (therapy && !doctor.doctorId) throw fail(400, 'Choose a doctor for this therapy.');
 
       const created = await client.query(
         `

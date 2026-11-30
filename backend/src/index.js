@@ -18,6 +18,7 @@ const incomeRoutes = require('./routes/income');
 const outcomeRoutes = require('./routes/outcome');
 const dashboardRoutes = require('./routes/dashboard');
 const settingsRoutes = require('./routes/settings');
+const pharmacyRoutes = require('./routes/pharmacies');
 
 const app = express();
 app.disable('x-powered-by');
@@ -39,6 +40,7 @@ app.use('/api/income', incomeRoutes);
 app.use('/api/outcome', outcomeRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/settings', settingsRoutes);
+app.use('/api/pharmacies', pharmacyRoutes);
 
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Not found.' });
@@ -83,6 +85,37 @@ async function main() {
   await pool.query('UPDATE instruments SET priced_at = created_at WHERE priced_at IS NULL');
   await pool.query('ALTER TABLE instruments ALTER COLUMN priced_at SET DEFAULT now()');
   await pool.query('ALTER TABLE instruments ALTER COLUMN priced_at SET NOT NULL');
+  await pool.query('ALTER TABLE instruments ADD COLUMN IF NOT EXISTS category TEXT');
+  await pool.query(`UPDATE instruments SET category = therapy_type WHERE category IS NULL OR btrim(category) = ''`);
+  await pool.query('CREATE INDEX IF NOT EXISTS instruments_category_idx ON instruments (category, name)');
+  await pool.query("ALTER TABLE instruments ADD COLUMN IF NOT EXISTS summary TEXT NOT NULL DEFAULT ''");
+  await pool.query("ALTER TABLE instruments ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT ''");
+  await pool.query('ALTER TABLE instruments ADD COLUMN IF NOT EXISTS quantity INTEGER NOT NULL DEFAULT 0');
+  await pool.query('ALTER TABLE instruments ADD COLUMN IF NOT EXISTS paid_price NUMERIC(12, 2) NOT NULL DEFAULT 0');
+  await pool.query('ALTER TABLE instruments ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ');
+  await pool.query("UPDATE instruments SET summary = used_for WHERE summary = '' AND used_for <> ''");
+  const therapyEquipment = ['Occupational therapy', 'Speech therapy', 'Physiotherapy'];
+  const doomed = await pool.query(
+    `
+    SELECT stored_name
+    FROM instruments
+    WHERE COALESCE(NULLIF(btrim(category), ''), therapy_type) = ANY($1::text[])
+    `,
+    [therapyEquipment],
+  );
+  const uploadsDir = path.join(__dirname, '..', 'uploads');
+  for (const row of doomed.rows) {
+    if (!row.stored_name) continue;
+    const full = path.resolve(uploadsDir, path.basename(row.stored_name));
+    if (full.startsWith(path.resolve(uploadsDir)) && fs.existsSync(full)) fs.unlinkSync(full);
+  }
+  await pool.query(
+    `
+    DELETE FROM instruments
+    WHERE COALESCE(NULLIF(btrim(category), ''), therapy_type) = ANY($1::text[])
+    `,
+    [therapyEquipment],
+  );
   await pool.query(`
     CREATE TABLE IF NOT EXISTS outcome_payments (
       id SERIAL PRIMARY KEY,
@@ -143,6 +176,8 @@ async function main() {
   await pool.query(`ALTER TABLE clinic_settings ADD COLUMN IF NOT EXISTS reminder_mode TEXT NOT NULL DEFAULT 'before'`);
   await pool.query(`ALTER TABLE clinic_settings ADD COLUMN IF NOT EXISTS reminder_time TIME NOT NULL DEFAULT '18:00'`);
   await pool.query('DELETE FROM documents WHERE stored_name IS NULL OR file_name IS NULL');
+  await pharmacyRoutes.ensurePharmacies();
+  await documentRoutes.ensureDocuments();
   const port = Number(process.env.PORT || 4000);
   app.listen(port, () => {
     console.log(`DoubleA API listening on http://localhost:${port}`);

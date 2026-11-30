@@ -6,7 +6,7 @@ html,
 body,
 #root {
   height: 100%;
-  background: #f3fbfb;
+  background: #F3F8FB;
 }
 
 html[dir='rtl'] {
@@ -20,7 +20,7 @@ textarea {
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: #9ecfcf transparent;
+  scrollbar-color: #9BB8CC transparent;
 }
 
 *::-webkit-scrollbar {
@@ -33,14 +33,14 @@ textarea {
 }
 
 *::-webkit-scrollbar-thumb {
-  background-color: #9ecfcf;
+  background-color: #9BB8CC;
   border: 2px solid transparent;
   border-radius: 999px;
   background-clip: content-box;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background-color: #4bbbbc;
+  background-color: #03B6D4;
 }
 
 *::-webkit-scrollbar-corner {

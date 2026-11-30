@@ -11,28 +11,28 @@ import { useI18n } from '../../../../lib/i18n';
 import { canDelete } from '../../../../lib/permissions';
 import type { DocumentRow } from '../../../../lib/types';
 
-export default function StaffDocumentsScreen() {
+export default function PharmacyDocumentsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ id: string }>();
-  const staffId = Number(params.id);
+  const pharmacyId = Number(params.id);
   const { user } = useAuth();
   const { t } = useI18n();
-  const [name, setName] = useState('Staff');
+  const [name, setName] = useState('Pharmacy');
   const [documents, setDocuments] = useState<DocumentRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const canRemove = user ? canDelete(user.role) : false;
 
   const load = useCallback(async () => {
-    if (!Number.isInteger(staffId)) return;
+    if (!Number.isInteger(pharmacyId)) return;
     try {
-      const [people, files] = await Promise.all([api.documentPeople(), api.documents({ staffId })]);
-      setName(people.staff.find((person) => person.id === staffId)?.name ?? 'Staff');
+      const [place, files] = await Promise.all([api.pharmacy(pharmacyId), api.documents({ pharmacyId })]);
+      setName(place.pharmacy.name);
       setDocuments(files.documents);
       setError(null);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not load documents.');
     }
-  }, [staffId]);
+  }, [pharmacyId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -53,17 +53,17 @@ export default function StaffDocumentsScreen() {
 
   return (
     <Screen>
-      <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/documents', params: { tab: 'staff' } })} className="mb-4 self-start">
+      <Pressable accessibilityRole="button" onPress={() => router.push('/documents')} className="mb-4 self-start">
         <Text style={font.medium} className="text-sm text-moss">
           {t('All documents')}
         </Text>
       </Pressable>
-      <PageTitle kicker="Staff" raw title={name} detail="Documents filed for this staff member." />
+      <PageTitle kicker="Pharmacy" raw title={name} detail="Documents for this pharmacy." />
       {error ? <Banner tone="error">{error}</Banner> : null}
       <DocumentCards
         documents={documents}
         canRemove={canRemove}
-        empty="No documents for this staff member yet."
+        empty="No documents for this pharmacy yet."
         onRemove={(document) => void removeDocument(document)}
         onError={setError}
       />

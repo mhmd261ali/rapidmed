@@ -3,11 +3,11 @@ import { Pressable, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 
 import { Screen } from '../../components/Screen';
-import { Banner, PageTitle, StatusPill, TherapyPill, font, therapySurface, therapyTone } from '../../components/ui';
+import { Banner, PageTitle, font } from '../../components/ui';
 import { api } from '../../lib/api';
 import { weekdayLabels, formatDay, latinRun, monthCells, monthLabel, todayISO, toISO } from '../../lib/format';
 import { useI18n } from '../../lib/i18n';
-import type { Reservation } from '../../lib/types';
+import type { PharmacyVisit } from '../../lib/types';
 
 export default function CalendarScreen() {
   const router = useRouter();
@@ -15,7 +15,7 @@ export default function CalendarScreen() {
   const now = new Date();
   const [cursor, setCursor] = useState({ year: now.getFullYear(), month: now.getMonth() });
   const [selected, setSelected] = useState(todayISO());
-  const [visits, setVisits] = useState<Reservation[]>([]);
+  const [visits, setVisits] = useState<PharmacyVisit[]>([]);
   const [error, setError] = useState<string | null>(null);
   const cells = useMemo(() => monthCells(cursor.year, cursor.month), [cursor]);
   const from = toISO(cells[0]);
@@ -24,8 +24,8 @@ export default function CalendarScreen() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const data = await api.reservations({ from, to });
-      setVisits(data.reservations);
+      const data = await api.pharmacyVisits(from, to);
+      setVisits(data.visits);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not load the month.');
     }
@@ -38,11 +38,11 @@ export default function CalendarScreen() {
   );
 
   const byDate = useMemo(() => {
-    const map = new Map<string, Reservation[]>();
+    const map = new Map<string, PharmacyVisit[]>();
     visits.forEach((visit) => {
-      const list = map.get(visit.scheduledDate) ?? [];
+      const list = map.get(visit.visitedOn) ?? [];
       list.push(visit);
-      map.set(visit.scheduledDate, list);
+      map.set(visit.visitedOn, list);
     });
     return map;
   }, [visits]);
@@ -57,7 +57,7 @@ export default function CalendarScreen() {
 
   return (
     <Screen>
-      <PageTitle kicker="Month" title={monthLabel(cursor.year, cursor.month)} detail="Each day shows who is booked, and at what time." />
+      <PageTitle kicker="Month" title={monthLabel(cursor.year, cursor.month)} detail="Each day shows the pharmacy visits and their times." />
       {error ? <Banner tone="error">{error}</Banner> : null}
       <View className="mb-4 flex-row items-center justify-between">
         <Pressable accessibilityRole="button" onPress={() => shiftMonth(-1)} className="rounded-full border border-line bg-card px-4 py-2">
@@ -97,7 +97,7 @@ export default function CalendarScreen() {
         <View className="flex-row flex-wrap">
           {cells.map((date) => {
             const iso = toISO(date);
-            const dayVisits = (byDate.get(iso) ?? []).filter((visit) => visit.status !== 'cancelled');
+            const dayVisits = byDate.get(iso) ?? [];
             const inMonth = date.getMonth() === cursor.month;
             const active = iso === selected;
             return (
@@ -105,15 +105,14 @@ export default function CalendarScreen() {
                 key={iso}
                 accessibilityRole="button"
                 onPress={() => setSelected(iso)}
-                style={{ width: `${100 / 7}%`, minHeight: 104, backgroundColor: active ? '#0f5c5e' : 'transparent' }}
+                style={{ width: `${100 / 7}%`, minHeight: 104, backgroundColor: active ? '#02376A' : 'transparent' }}
                 className="border-b border-r border-line p-1.5"
               >
-                <Text style={[font.semibold, { color: active ? '#ffffff' : inMonth ? '#123033' : '#a8c4c4' }]} className="text-sm">
+                <Text style={[font.semibold, { color: active ? '#ffffff' : inMonth ? '#06243F' : '#A8BCCB' }]} className="text-sm">
                   {date.getDate()}
                   {iso === today ? ' ·' : ''}
                 </Text>
                 {dayVisits.slice(0, 3).map((visit) => {
-                  const tone = therapyTone(visit.therapyType);
                   return (
                     <Text
                       key={visit.id}
@@ -121,8 +120,8 @@ export default function CalendarScreen() {
                         font.sans,
                         nameAlign,
                         {
-                          color: active ? '#f3fbfb' : tone.fg,
-                          backgroundColor: active ? 'transparent' : tone.bg,
+                          color: active ? '#F3F8FB' : '#02376A',
+                          backgroundColor: active ? 'transparent' : '#E5F4F8',
                           borderRadius: 4,
                           overflow: 'hidden',
                           paddingHorizontal: 2,
@@ -131,12 +130,12 @@ export default function CalendarScreen() {
                       className="mt-0.5 text-xs"
                       numberOfLines={1}
                     >
-                      {latinRun(visit.startTime)} {visit.patientName.split(' ')[0]}
+                      {latinRun(visit.visitTime)} {visit.pharmacyName.split(' ')[0]}
                     </Text>
                   );
                 })}
                 {dayVisits.length > 3 ? (
-                  <Text style={[font.medium, { color: active ? '#d7f4f4' : '#5c7576' }]} className="text-xs">
+                  <Text style={[font.medium, { color: active ? '#D7F3FA' : '#5A7184' }]} className="text-xs">
                     +{dayVisits.length - 3} more
                   </Text>
                 ) : null}
@@ -147,44 +146,29 @@ export default function CalendarScreen() {
       </View>
 
       <View className="mt-6">
-        <View className="mb-3 flex-row items-center justify-between">
+        <View className="mb-3">
           <Text style={font.display} className="text-2xl text-ink">
             {formatDay(selected)}
           </Text>
-          <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/reserve', params: { date: selected } })}>
-            <Text style={font.medium} className="text-sm text-moss">
-              {t('Book this day')}
-            </Text>
-          </Pressable>
         </View>
         {selectedVisits.length === 0 ? (
           <Text style={font.sans} className="text-base text-mute">
-            {t('No one is booked.')}
+            {t('No visits on this day.')}
           </Text>
         ) : (
           selectedVisits.map((visit) => (
             <Pressable
               key={visit.id}
               accessibilityRole="button"
-              onPress={() => router.push({ pathname: '/patients/[id]', params: { id: String(visit.patientId) } })}
-              className="mb-2 flex-row items-center justify-between rounded-2xl border px-4 py-3"
-              style={therapySurface(visit.therapyType)}
+              onPress={() => router.push({ pathname: '/pharmacies/[id]', params: { id: String(visit.pharmacyId) } })}
+              className="mb-2 rounded-2xl border border-line bg-card px-4 py-3"
             >
-              <View className="me-3 flex-1">
-                <Text style={[font.semibold, nameAlign, { fontVariant: ['tabular-nums'] }]} className="text-base text-ink">
-                  {latinRun(`${visit.startTime}–${visit.endTime}`)}
-                </Text>
-                <Text style={[font.sans, nameAlign]} className="mt-0.5 text-sm text-mute">
-                  {visit.patientName}
-                  {visit.reason ? ` · ${visit.reason}` : ''}
-                </Text>
-              </View>
-              <View className="items-end">
-                <TherapyPill therapy={visit.therapyType} />
-                <View className="mt-1">
-                  <StatusPill status={visit.status} />
-                </View>
-              </View>
+              <Text style={[font.semibold, nameAlign, { fontVariant: ['tabular-nums'] }]} className="text-base text-ink">
+                {latinRun(visit.visitTime)}
+              </Text>
+              <Text style={[font.sans, nameAlign]} className="mt-0.5 text-sm text-mute">
+                {visit.pharmacyName}
+              </Text>
             </Pressable>
           ))
         )}

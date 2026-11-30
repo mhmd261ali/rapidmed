@@ -31,7 +31,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const token = await getToken();
         if (!token) return;
         const me = await api.me();
-        if (active) setUser(me.user);
+        if (!active) return;
+        if (me.user.role !== 'admin') {
+          await setToken(null);
+          setUser(null);
+          return;
+        }
+        setUser(me.user);
       } catch {
         if (active) setUser(null);
       } finally {
@@ -45,6 +51,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async (email: string, password: string) => {
     const result = await api.login(email.trim().toLowerCase(), password);
+    if (result.user.role !== 'admin') {
+      await setToken(null);
+      throw new Error('This desk is for the admin only.');
+    }
     await setToken(result.token);
     setUser(result.user);
   }, []);

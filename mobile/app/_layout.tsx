@@ -26,7 +26,7 @@ export default function RootLayout() {
         <LanguageProvider>
           <AuthProvider>
             <StatusBar style="dark" />
-            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#f3fbfb' } }} />
+            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#F3F8FB' } }} />
           </AuthProvider>
         </LanguageProvider>
       </SafeAreaProvider>

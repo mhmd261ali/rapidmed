@@ -1,52 +1,53 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Modal, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 
 import { DocumentCards } from '../../../components/DocumentCards';
-import { PatientSearch } from '../../../components/PatientSearch';
 import { Screen } from '../../../components/Screen';
-import { StaffSearch } from '../../../components/StaffSearch';
-import { Banner, Button, Field, PageTitle, TherapyPill, confirmAction, font, therapySurface } from '../../../components/ui';
+import { Banner, Button, Field, PageTitle, confirmAction, font } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
 import { useI18n } from '../../../lib/i18n';
 import { canDelete, canUpload } from '../../../lib/permissions';
-import type { DocumentRow, Patient, PickedFile, User } from '../../../lib/types';
+import type { DocumentRow, PickedFile } from '../../../lib/types';
 
-type Section = 'patients' | 'staff' | 'archive';
-type Subject = 'patients' | 'staff' | 'archive';
+type Section = 'pharmacies' | 'archive';
 
-type PersonRow = {
+type PharmacyRow = {
   id: number;
   name: string;
-  therapyType: string | null;
+  governorate: string;
+  village: string | null;
+  city: string | null;
   documents: number;
 };
 
 const SECTIONS: { id: Section; label: string }[] = [
-  { id: 'patients', label: 'Patients' },
-  { id: 'staff', label: 'Staff' },
+  { id: 'pharmacies', label: 'Pharmacies' },
   { id: 'archive', label: 'Archive' },
 ];
+
+function placeOf(pharmacy: PharmacyRow) {
+  return [pharmacy.governorate, pharmacy.village || pharmacy.city].filter(Boolean).join(' · ');
+}
 
 export default function DocumentsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ tab?: string }>();
-  const section: Section = params.tab === 'staff' || params.tab === 'archive' ? params.tab : 'patients';
+  const section: Section = params.tab === 'archive' ? 'archive' : 'pharmacies';
   const { user } = useAuth();
   const { t, nameAlign } = useI18n();
   const { width, height } = useWindowDimensions();
-  const [patients, setPatients] = useState<PersonRow[]>([]);
-  const [staffPeople, setStaffPeople] = useState<PersonRow[]>([]);
+  const [pharmacies, setPharmacies] = useState<PharmacyRow[]>([]);
   const [archive, setArchive] = useState<DocumentRow[]>([]);
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [subject, setSubject] = useState<Subject>('patients');
-  const [patient, setPatient] = useState<Patient | null>(null);
-  const [staff, setStaff] = useState<User | null>(null);
+  const [subject, setSubject] = useState<Section>('pharmacies');
+  const [pharmacy, setPharmacy] = useState<PharmacyRow | null>(null);
+  const [pharmacyQuery, setPharmacyQuery] = useState('');
   const [file, setFile] = useState<PickedFile | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -55,27 +56,12 @@ export default function DocumentsScreen() {
   const upload = user ? canUpload(user.role) : false;
   const canRemove = user ? canDelete(user.role) : false;
   const addMaxHeight = height - 32;
-  const pickingPerson = subject === 'archive' ? false : subject === 'staff' ? !staff : !patient;
+  const pickingPharmacy = subject === 'pharmacies' && !pharmacy;
 
   const load = useCallback(async () => {
     try {
       const [people, files] = await Promise.all([api.documentPeople(), api.documents({ archive: true })]);
-      setPatients(
-        people.patients.map((person) => ({
-          id: person.id,
-          name: person.fullName,
-          therapyType: person.therapyType,
-          documents: person.documents,
-        })),
-      );
-      setStaffPeople(
-        people.staff.map((person) => ({
-          id: person.id,
-          name: person.name,
-          therapyType: person.therapyType,
-          documents: person.documents,
-        })),
-      );
+      setPharmacies(people.pharmacies);
       setArchive(files.documents);
       setError(null);
     } catch (reason) {
@@ -89,12 +75,17 @@ export default function DocumentsScreen() {
     }, [load]),
   );
 
-  const people = section === 'staff' ? staffPeople : patients;
-  const visiblePeople = useMemo(() => {
+  const visiblePharmacies = useMemo(() => {
     const term = query.trim().toLowerCase();
-    if (!term) return people;
-    return people.filter((person) => person.name.toLowerCase().includes(term));
-  }, [people, query]);
+    if (!term) return pharmacies;
+    return pharmacies.filter((item) => item.name.toLowerCase().includes(term) || placeOf(item).toLowerCase().includes(term));
+  }, [pharmacies, query]);
+
+  const choosablePharmacies = useMemo(() => {
+    const term = pharmacyQuery.trim().toLowerCase();
+    if (!term) return pharmacies;
+    return pharmacies.filter((item) => item.name.toLowerCase().includes(term) || placeOf(item).toLowerCase().includes(term));
+  }, [pharmacies, pharmacyQuery]);
 
   const visibleArchive = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -110,9 +101,9 @@ export default function DocumentsScreen() {
   function resetForm() {
     setName('');
     setDescription('');
-    setSubject('patients');
-    setPatient(null);
-    setStaff(null);
+    setSubject('pharmacies');
+    setPharmacy(null);
+    setPharmacyQuery('');
     setFile(null);
     setFormError(null);
   }
@@ -151,12 +142,8 @@ export default function DocumentsScreen() {
       setFormError('Attach a file.');
       return;
     }
-    if (subject === 'patients' && !patient) {
-      setFormError('Choose a patient.');
-      return;
-    }
-    if (subject === 'staff' && !staff) {
-      setFormError('Choose a staff member.');
+    if (subject === 'pharmacies' && !pharmacy) {
+      setFormError('Choose a pharmacy.');
       return;
     }
     setBusy(true);
@@ -165,8 +152,7 @@ export default function DocumentsScreen() {
       await api.createDocument({
         name: name.trim(),
         description: description.trim(),
-        patientId: subject === 'patients' ? patient?.id : undefined,
-        staffId: subject === 'staff' ? staff?.id : undefined,
+        pharmacyId: subject === 'pharmacies' ? pharmacy?.id : undefined,
         file,
       });
       setMessage(t('Added “{name}”.', { name: name.trim() }));
@@ -196,7 +182,7 @@ export default function DocumentsScreen() {
     <Screen>
       <View className="flex-row items-start justify-between">
         <View className="me-4 flex-1">
-          <PageTitle kicker="Files" title="Documents" detail="Patients, staff, and the archive." />
+          <PageTitle kicker="Files" title="Documents" detail="Pharmacies and the archive." />
         </View>
         {upload ? (
           <Pressable accessibilityRole="button" onPress={beginAdd} className="mt-1 rounded-full bg-clay px-3 py-2">
@@ -217,7 +203,7 @@ export default function DocumentsScreen() {
             onPress={() => openSection(item.id)}
             className={`flex-1 items-center rounded-full py-2 ${section === item.id ? 'bg-pine' : ''}`}
           >
-            <Text style={[font.medium, { color: section === item.id ? '#ffffff' : '#123033' }]} className="text-sm">
+            <Text style={[font.medium, { color: section === item.id ? '#ffffff' : '#06243F' }]} className="text-sm">
               {t(item.label)}
             </Text>
           </Pressable>
@@ -227,7 +213,7 @@ export default function DocumentsScreen() {
         label={section === 'archive' ? 'Search by name' : 'Search'}
         value={query}
         onChangeText={setQuery}
-        placeholder={section === 'archive' ? 'Blood panel, consent, referral' : 'Name'}
+        placeholder={section === 'archive' ? 'Blood panel, consent, referral' : 'Pharmacy name'}
       />
       {section === 'archive' ? (
         <DocumentCards
@@ -237,46 +223,40 @@ export default function DocumentsScreen() {
           onRemove={(document) => void removeDocument(document)}
           onError={setError}
         />
-      ) : visiblePeople.length === 0 ? (
+      ) : visiblePharmacies.length === 0 ? (
         <Text style={font.sans} className="text-base text-mute">
-          {people.length === 0 ? (section === 'staff' ? t('No staff yet.') : t('No patients yet.')) : t('No one matches this search.')}
+          {pharmacies.length === 0 ? t('No pharmacies yet.') : t('No pharmacies match this search.')}
         </Text>
       ) : (
-        visiblePeople.map((person) => (
+        visiblePharmacies.map((item) => (
           <Pressable
-            key={person.id}
+            key={item.id}
             accessibilityRole="button"
-            onPress={() =>
-              router.push(section === 'staff' ? `/documents/staff/${person.id}` : `/documents/patient/${person.id}`)
-            }
-            className="mb-2 rounded-2xl border px-4 py-3"
-            style={therapySurface(person.therapyType)}
+            onPress={() => router.push(`/documents/pharmacy/${item.id}`)}
+            className="mb-2 rounded-2xl border border-line bg-card px-4 py-3"
           >
-            <View className="flex-row items-center justify-between">
-              <View className="me-3 flex-1">
-                <Text style={[font.semibold, nameAlign]} className="text-base text-ink">
-                  {person.name}
-                </Text>
-                <Text style={[font.sans, nameAlign]} className="mt-1 text-sm text-mute">
-                  {person.documents === 1 ? t('1 document') : t('{n} documents', { n: person.documents })}
-                </Text>
-              </View>
-              <TherapyPill therapy={person.therapyType} />
-            </View>
+            <Text style={[font.semibold, nameAlign]} className="text-base text-ink">
+              {item.name}
+            </Text>
+            <Text style={[font.sans, nameAlign]} className="mt-1 text-sm text-mute">
+              {placeOf(item)}
+              {' · '}
+              {item.documents === 1 ? t('1 document') : t('{n} documents', { n: item.documents })}
+            </Text>
           </Pressable>
         ))
       )}
 
       {adding ? (
         <Modal visible transparent animationType="fade" onRequestClose={cancelAdd}>
-          <View className="flex-1 items-center justify-center px-4 py-4" style={{ backgroundColor: 'rgba(18, 48, 51, 0.45)' }}>
+          <View className="flex-1 items-center justify-center px-4 py-4" style={{ backgroundColor: 'rgba(6, 36, 63, 0.45)' }}>
             <Pressable accessibilityRole="button" accessibilityLabel="Close add document" onPress={cancelAdd} className="absolute inset-0" />
             <View
               className="rounded-2xl border border-line bg-card px-6 py-5"
               style={{
                 width: Math.min(width - 32, 720),
                 maxHeight: addMaxHeight,
-                height: pickingPerson ? addMaxHeight : undefined,
+                height: pickingPharmacy ? addMaxHeight : undefined,
                 overflow: 'hidden',
               }}
             >
@@ -284,33 +264,68 @@ export default function DocumentsScreen() {
                 {t('Add a document')}
               </Text>
               {formError ? <Banner tone="error">{formError}</Banner> : null}
-              <Field label="Document name" value={name} onChangeText={setName} placeholder="Hassan blood panel" />
+              <Field label="Document name" value={name} onChangeText={setName} placeholder="Invoice, license, receipt" />
               <Field label="Description" value={description} onChangeText={setDescription} placeholder="What the file is for" />
               <Text style={font.medium} className="mb-2 text-xs uppercase tracking-widest text-moss">
                 {t('This document refers to')}
               </Text>
               <View className="mb-3 flex-row rounded-full border border-line bg-card p-1">
-                {(['patients', 'staff', 'archive'] as Subject[]).map((item) => (
+                {SECTIONS.map((item) => (
                   <Pressable
-                    key={item}
+                    key={item.id}
                     accessibilityRole="button"
-                    accessibilityState={{ selected: subject === item }}
-                    onPress={() => setSubject(item)}
-                    className={`flex-1 items-center rounded-full py-2 ${subject === item ? 'bg-pine' : ''}`}
+                    accessibilityState={{ selected: subject === item.id }}
+                    onPress={() => setSubject(item.id)}
+                    className={`flex-1 items-center rounded-full py-2 ${subject === item.id ? 'bg-pine' : ''}`}
                   >
-                    <Text style={[font.medium, { color: subject === item ? '#ffffff' : '#123033' }]} className="text-sm capitalize">
-                      {t(item)}
+                    <Text style={[font.medium, { color: subject === item.id ? '#ffffff' : '#06243F' }]} className="text-sm">
+                      {t(item.label)}
                     </Text>
                   </Pressable>
                 ))}
               </View>
-              {subject === 'staff' ? (
-                <StaffSearch selected={staff} onSelect={setStaff} fillList={pickingPerson} />
-              ) : subject === 'patients' ? (
-                <PatientSearch selected={patient} onSelect={setPatient} fillList={pickingPerson} />
+              {subject === 'pharmacies' ? (
+                pharmacy ? (
+                  <View className="mb-3 flex-row items-center justify-between rounded-xl border border-line bg-card px-3 py-3">
+                    <View className="me-3 flex-1">
+                      <Text style={[font.semibold, nameAlign]} className="text-base text-ink">
+                        {pharmacy.name}
+                      </Text>
+                      <Text style={[font.sans, nameAlign]} className="mt-0.5 text-sm text-mute">
+                        {placeOf(pharmacy)}
+                      </Text>
+                    </View>
+                    <Pressable accessibilityRole="button" onPress={() => setPharmacy(null)} className="rounded-full bg-sand px-3 py-2">
+                      <Text style={font.medium} className="text-sm text-pine">
+                        {t('Change pharmacy')}
+                      </Text>
+                    </Pressable>
+                  </View>
+                ) : (
+                  <View className="mb-3 min-h-0 flex-1">
+                    <Field label="Search" value={pharmacyQuery} onChangeText={setPharmacyQuery} placeholder="Pharmacy name" />
+                    <ScrollView>
+                      {choosablePharmacies.map((item) => (
+                        <Pressable
+                          key={item.id}
+                          accessibilityRole="button"
+                          onPress={() => setPharmacy(item)}
+                          className="mb-2 rounded-xl border border-line bg-card px-3 py-3"
+                        >
+                          <Text style={[font.semibold, nameAlign]} className="text-base text-ink">
+                            {item.name}
+                          </Text>
+                          <Text style={[font.sans, nameAlign]} className="mt-0.5 text-sm text-mute">
+                            {placeOf(item)}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </ScrollView>
+                  </View>
+                )
               ) : (
                 <Text style={font.sans} className="mb-3 text-sm leading-5 text-mute">
-                  {t('Archive files are not tied to a patient or a staff member.')}
+                  {t('Archive files are not tied to a pharmacy.')}
                 </Text>
               )}
               <Pressable accessibilityRole="button" onPress={() => void pickFile()} className="mb-3 rounded-xl border border-dashed border-line bg-card px-3 py-3">

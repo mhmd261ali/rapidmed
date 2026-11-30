@@ -8,7 +8,7 @@ import { canEdit } from '../lib/permissions';
 import type { Reservation, VisitStatus } from '../lib/types';
 import { formatLong, formatMoney, latinRun } from '../lib/format';
 import { useI18n } from '../lib/i18n';
-import { Banner, Button, Chip, Field, StatusPill, TherapyPill, font, STATUS, therapyTone } from './ui';
+import { Banner, Button, Chip, Field, StatusPill, font, STATUS } from './ui';
 
 const STATUSES: VisitStatus[] = ['scheduled', 'completed', 'cancelled'];
 
@@ -62,7 +62,7 @@ export function VisitCard({
   }
 
   return (
-    <View className="rounded-2xl border border-line bg-card p-4" style={{ borderStartWidth: 4, borderStartColor: therapyTone(visit.therapyType).line }}>
+    <View className="rounded-2xl border border-line bg-card p-4">
       <View className="mb-3">
         <Text style={[font.display, nameAlign]} className="text-2xl text-ink">
           {visit.patientName}
@@ -73,9 +73,6 @@ export function VisitCard({
         </Text>
         <View className="mt-2 flex-row">
           <StatusPill status={pending ? statusChoice : visit.status} />
-          <View className="ms-2">
-            <TherapyPill therapy={visit.therapyType} />
-          </View>
         </View>
       </View>
       {visit.doctorName ? (

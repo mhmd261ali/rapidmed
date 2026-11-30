@@ -52,6 +52,8 @@ const documentSelect = `
     p.full_name AS "patientName",
     d.staff_id AS "staffId",
     s.name AS "staffName",
+    d.pharmacy_id AS "pharmacyId",
+    ph.name AS "pharmacyName",
     COALESCE(p.therapy_type, s.therapy_type) AS "therapyType",
     d.file_name AS "fileName",
     d.stored_name AS "storedName",
@@ -63,13 +65,19 @@ const documentSelect = `
   FROM documents d
   LEFT JOIN patients p ON p.id = d.patient_id
   LEFT JOIN users s ON s.id = d.staff_id
+  LEFT JOIN pharmacies ph ON ph.id = d.pharmacy_id
   LEFT JOIN users u ON u.id = d.uploaded_by
 `;
+
+async function ensureDocuments() {
+  await pool.query('ALTER TABLE documents ADD COLUMN IF NOT EXISTS pharmacy_id INTEGER REFERENCES pharmacies (id) ON DELETE CASCADE');
+}
 
 router.get(
   '/people',
   asyncHandler(async (_req, res) => {
-    const [patients, staff] = await Promise.all([
+    await ensureDocuments();
+    const [patients, staff, pharmacies] = await Promise.all([
       pool.query(
         `
         SELECT
@@ -100,8 +108,25 @@ router.get(
         ORDER BY u.name
         `,
       ),
+      pool.query(
+        `
+        SELECT
+          ph.id,
+          ph.name,
+          ph.governorate,
+          ph.village,
+          ph.city,
+          (
+            SELECT COUNT(*)::int
+            FROM documents d
+            WHERE d.pharmacy_id = ph.id AND d.stored_name IS NOT NULL
+          ) AS documents
+        FROM pharmacies ph
+        ORDER BY ph.name
+        `,
+      ),
     ]);
-    res.json({ patients: patients.rows, staff: staff.rows });
+    res.json({ patients: patients.rows, staff: staff.rows, pharmacies: pharmacies.rows });
   }),
 );
 
@@ -115,6 +140,9 @@ router.get(
     if (req.query.patientId && !Number.isInteger(patientId)) throw fail(400, 'Unknown patient.');
     if (req.query.staffId && !Number.isInteger(staffId)) throw fail(400, 'Unknown staff member.');
     const archive = req.query.archive === '1';
+    const pharmacyId = req.query.pharmacyId ? Number(req.query.pharmacyId) : null;
+    if (req.query.pharmacyId && !Number.isInteger(pharmacyId)) throw fail(400, 'Choose a pharmacy.');
+    await ensureDocuments();
     const { rows } = await pool.query(
       `
       ${documentSelect}
@@ -122,11 +150,12 @@ router.get(
         AND ($1::text IS NULL OR d.name ILIKE $1)
         AND ($2::int IS NULL OR d.patient_id = $2)
         AND ($3::int IS NULL OR d.staff_id = $3)
-        AND ($4::boolean = false OR (d.patient_id IS NULL AND d.staff_id IS NULL))
+        AND ($4::boolean = false OR (d.patient_id IS NULL AND d.staff_id IS NULL AND d.pharmacy_id IS NULL))
+        AND ($5::int IS NULL OR d.pharmacy_id = $5)
       ORDER BY d.created_at DESC
       LIMIT 200
       `,
-      [pattern, patientId, staffId, archive],
+      [pattern, patientId, staffId, archive, pharmacyId],
     );
     res.json({
       documents: rows.map(({ storedName, ...document }) => document),
@@ -152,9 +181,13 @@ router.post(
     if (!name) throw fail(400, 'Name the document.');
     if (!req.file) throw fail(400, 'Attach a file.');
     const description = text(req.body.description, 2000, 'Description');
+    await ensureDocuments();
     let patientId = null;
     let staffId = null;
-    if (req.body.patientId && req.body.staffId) throw fail(400, 'Choose a patient or a staff member, not both.');
+    let pharmacyId = null;
+    if ([req.body.patientId, req.body.staffId, req.body.pharmacyId].filter(Boolean).length > 1) {
+      throw fail(400, 'Choose one place for this document.');
+    }
     if (req.body.patientId) {
       patientId = Number(req.body.patientId);
       if (!Number.isInteger(patientId)) throw fail(400, 'Unknown patient.');
@@ -167,10 +200,16 @@ router.post(
       const found = await pool.query('SELECT id FROM users WHERE id = $1', [staffId]);
       if (!found.rows[0]) throw fail(404, 'Staff member not found.');
     }
+    if (req.body.pharmacyId) {
+      pharmacyId = Number(req.body.pharmacyId);
+      if (!Number.isInteger(pharmacyId)) throw fail(400, 'Choose a pharmacy.');
+      const found = await pool.query('SELECT id FROM pharmacies WHERE id = $1', [pharmacyId]);
+      if (!found.rows[0]) throw fail(404, 'Pharmacy not found.');
+    }
     const { rows } = await pool.query(
       `
-      INSERT INTO documents (name, description, patient_id, staff_id, file_name, stored_name, mime_type, uploaded_by)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      INSERT INTO documents (name, description, patient_id, staff_id, pharmacy_id, file_name, stored_name, mime_type, uploaded_by)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
       RETURNING id
       `,
       [
@@ -178,6 +217,7 @@ router.post(
         description,
         patientId,
         staffId,
+        pharmacyId,
         req.file ? req.file.originalname : null,
         req.file ? req.file.filename : null,
         req.file ? req.file.mimetype : null,
@@ -224,3 +264,4 @@ router.delete(
 );
 
 module.exports = router;
+module.exports.ensureDocuments = ensureDocuments;

@@ -1,13 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { Screen } from '../../../components/Screen';
 import { Banner, Button, Chip, DateField, Field, PageTitle, font } from '../../../components/ui';
 import { api } from '../../../lib/api';
-import { GENDERS, PATIENT_TYPES, PAYER_TYPES, hasSessionQuota, todayISO } from '../../../lib/format';
+import { GENDERS, PAYER_TYPES, hasSessionQuota, todayISO } from '../../../lib/format';
 import { useI18n } from '../../../lib/i18n';
-import type { Doctor } from '../../../lib/types';
 
 export default function NewPatientScreen() {
   const router = useRouter();
@@ -18,21 +17,9 @@ export default function NewPatientScreen() {
   const [gender, setGender] = useState<(typeof GENDERS)[number] | null>(null);
   const [patientType, setPatientType] = useState<(typeof PAYER_TYPES)[number]>('Private');
   const [sessionsAllotted, setSessionsAllotted] = useState('');
-  const [therapy, setTherapy] = useState<string | null>(null);
-  const [doctorId, setDoctorId] = useState<number | null>(null);
-  const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    api.doctors().then((data) => setDoctors(data.doctors)).catch(() => setError('Could not load the doctors.'));
-  }, []);
-
-  function chooseTherapy(item: string) {
-    setTherapy(item);
-    setDoctorId((current) => (doctors.some((doctor) => doctor.id === current && doctor.therapyType === item) ? current : null));
-  }
 
   async function submit() {
     if (name.trim().length < 2) {
@@ -45,10 +32,6 @@ export default function NewPatientScreen() {
     }
     if (!gender) {
       setError('Choose male or female.');
-      return;
-    }
-    if (!therapy || !doctorId) {
-      setError('Choose a therapy and one of its doctors.');
       return;
     }
     const covered = hasSessionQuota(patientType);
@@ -65,10 +48,9 @@ export default function NewPatientScreen() {
         phone: phone.trim(),
         dateOfBirth: dob || null,
         gender,
+        therapyType: null,
         patientType,
         sessionsAllotted: allotted,
-        therapyType: therapy,
-        doctorId,
         notes: notes.trim() || null,
       });
       router.replace({ pathname: '/patients/[id]', params: { id: String(result.patient.id) } });
@@ -85,7 +67,7 @@ export default function NewPatientScreen() {
           {t('Back to patients')}
         </Text>
       </Pressable>
-      <PageTitle kicker="Patients" title="Add a patient" detail="Name, phone, birthday, gender, patient type, therapy, one doctor, and the case." />
+      <PageTitle kicker="Patients" title="Add a patient" detail="Name, phone, birthday, gender, patient type, and the case." />
       {error ? <Banner tone="error">{error}</Banner> : null}
       <Field label="Name" value={name} onChangeText={setName} placeholder="Patient name" autoCapitalize="words" />
       <Field label="Phone number" value={phone} onChangeText={setPhone} placeholder="555-0100" keyboardType="phone-pad" />
@@ -115,40 +97,10 @@ export default function NewPatientScreen() {
         ))}
       </View>
       {hasSessionQuota(patientType) ? (
-        <Field
-          label="Number of sessions"
-          value={sessionsAllotted}
-          onChangeText={setSessionsAllotted}
-          keyboardType="number-pad"
-          placeholder="12"
-        />
+        <Field label="Number of sessions" value={sessionsAllotted} onChangeText={setSessionsAllotted} keyboardType="number-pad" placeholder="12" />
       ) : null}
-      <Text style={font.medium} className="mb-2 text-xs uppercase tracking-widest text-moss">
-        {t('Therapy type')}
-      </Text>
-      <View className="mb-4 flex-row flex-wrap">
-        {PATIENT_TYPES.map((item) => (
-          <Chip key={item} label={item} active={therapy === item} onPress={() => chooseTherapy(item)} />
-        ))}
-      </View>
-      <Text style={font.medium} className="mb-2 text-xs uppercase tracking-widest text-moss">
-        {t('Doctor following the case')}
-      </Text>
-      <View className="mb-4 flex-row flex-wrap">
-        {doctors
-          .filter((doctor) => doctor.therapyType === therapy)
-          .map((doctor) => (
-            <Chip key={doctor.id} label={doctor.name} raw active={doctorId === doctor.id} onPress={() => setDoctorId(doctor.id)} />
-          ))}
-      </View>
       <View className="mt-4">
-        <Field
-          label="Case notes"
-          value={notes}
-          onChangeText={setNotes}
-          multiline
-          placeholder="The case, and what the patient is suffering from"
-        />
+        <Field label="Case notes" value={notes} onChangeText={setNotes} multiline placeholder="The case, and what the patient is suffering from" />
       </View>
       <Button label={busy ? 'Saving…' : 'Save patient'} disabled={busy} onPress={() => void submit()} />
     </Screen>

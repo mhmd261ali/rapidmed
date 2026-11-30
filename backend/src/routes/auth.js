@@ -24,6 +24,9 @@ router.post(
     if (!user || !bcrypt.compareSync(password, user.password_hash)) {
       throw fail(401, 'Email or password is not right.');
     }
+    if (user.role !== 'admin') {
+      throw fail(403, 'This desk is for the admin only.');
+    }
 
     const safe = { id: user.id, name: user.name, email: user.email, role: user.role };
     res.json({ token: signToken(safe), user: safe });

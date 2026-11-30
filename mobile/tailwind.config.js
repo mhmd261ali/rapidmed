@@ -6,15 +6,15 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        paper: '#f3fbfb',
-        ink: '#123033',
-        mute: '#5c7576',
-        pine: '#0f5c5e',
-        moss: '#146e70',
-        clay: '#4BBBBC',
-        sand: '#d7f4f4',
+        paper: '#F3F8FB',
+        ink: '#06243F',
+        mute: '#5A7184',
+        pine: '#02376A',
+        moss: '#026484',
+        clay: '#03B6D4',
+        sand: '#D7F3FA',
         card: '#ffffff',
-        line: '#c9e4e4',
+        line: '#C5D7E4',
       },
     },
   },

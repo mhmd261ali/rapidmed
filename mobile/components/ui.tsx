@@ -13,13 +13,13 @@ export const font = {
 };
 
 export const STATUS: Record<VisitStatus, { label: string; bg: string; fg: string; line: string }> = {
-  scheduled: { label: 'Scheduled', bg: '#e5f7f7', fg: '#0f5c5e', line: '#4BBBBC' },
-  completed: { label: 'Completed', bg: '#e7f3f4', fg: '#125e60', line: '#146e70' },
+  scheduled: { label: 'Scheduled', bg: '#E5F4F8', fg: '#02376A', line: '#026F8A' },
+  completed: { label: 'Completed', bg: '#E7F1F6', fg: '#024E78', line: '#026484' },
   cancelled: { label: 'Cancelled', bg: '#fdecec', fg: '#9b3b36', line: '#9b3b36' },
 };
 
 export const THERAPY_TONE: Record<string, { label: string; bg: string; fg: string; line: string; mark: string }> = {
-  'Occupational therapy': { label: 'Occupational', bg: '#e9f7f6', fg: '#0f5c5e', line: '#9adcdc', mark: '#4BBBBC' },
+  'Occupational therapy': { label: 'Occupational', bg: '#E6F5F8', fg: '#02376A', line: '#8FCBDC', mark: '#026F8A' },
   'Speech therapy': { label: 'Speech', bg: '#fff5e8', fg: '#8a4e12', line: '#f0cba0', mark: '#e09a45' },
   'Physiotherapy': { label: 'Physiotherapy', bg: '#eaf6ee', fg: '#1b6b40', line: '#a3d4b4', mark: '#3d9a62' },
 };
@@ -30,15 +30,14 @@ export function therapyTone(therapy?: string | null) {
   return (therapy && THERAPY_TONE[therapy]) || THERAPY_FALLBACK;
 }
 
-export function therapySurface(therapy?: string | null) {
-  const tone = therapyTone(therapy);
-  return { backgroundColor: tone.bg, borderColor: tone.line };
+export function therapySurface(_therapy?: string | null) {
+  return { backgroundColor: '#ffffff', borderColor: '#C5D7E4' };
 }
 
 export const ROLE_TONE: Record<Role, { bg: string; fg: string }> = {
-  admin: { bg: '#0f5c5e', fg: '#ffffff' },
-  'sub-admin': { bg: '#4BBBBC', fg: '#ffffff' },
-  user: { bg: '#d7f4f4', fg: '#123033' },
+  admin: { bg: '#02376A', fg: '#ffffff' },
+  'sub-admin': { bg: '#026F8A', fg: '#ffffff' },
+  user: { bg: '#D7F3FA', fg: '#06243F' },
 };
 
 export function confirmAction(title: string, message: string) {
@@ -80,8 +79,8 @@ export function Banner({ tone, children }: { tone: 'error' | 'ok'; children: Rea
   const { t } = useI18n();
   const error = tone === 'error';
   return (
-    <View className="mb-4 rounded-xl px-4 py-3" style={{ backgroundColor: error ? '#fdecec' : '#e5f7f7' }}>
-      <Text style={[font.medium, { color: error ? '#9b3b36' : '#0f5c5e' }]} className="text-sm leading-5">
+    <View className="mb-4 rounded-xl px-4 py-3" style={{ backgroundColor: error ? '#fdecec' : '#E5F4F8' }}>
+      <Text style={[font.medium, { color: error ? '#9b3b36' : '#02376A' }]} className="text-sm leading-5">
         {typeof children === 'string' ? t(children) : children}
       </Text>
     </View>
@@ -105,7 +104,7 @@ export function Field({ label, ...props }: { label?: string } & TextInputProps) 
         </Text>
       ) : null}
       <TextInput
-        placeholderTextColor="#7a9495"
+        placeholderTextColor="#7A90A3"
         className="rounded-xl border border-line bg-card px-3 py-3 text-base text-ink"
         {...props}
         placeholder={props.placeholder ? t(props.placeholder) : props.placeholder}
@@ -149,9 +148,9 @@ export function DateField({
             boxSizing: 'border-box',
             fontFamily: 'Outfit_400Regular',
             fontSize: 16,
-            color: '#123033',
+            color: '#06243F',
             background: '#ffffff',
-            border: '1px solid #c9e4e4',
+            border: '1px solid #C5D7E4',
             borderRadius: 12,
             padding: 12,
           }}
@@ -161,8 +160,49 @@ export function DateField({
           value={value}
           onChangeText={onChange}
           placeholder="YYYY-MM-DD"
-          placeholderTextColor="#7a9495"
+          placeholderTextColor="#7A90A3"
           autoCapitalize="none"
+          className="rounded-xl border border-line bg-card px-3 py-3 text-base text-ink"
+          style={font.sans}
+        />
+      )}
+    </View>
+  );
+}
+
+export function TimeField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  const { t } = useI18n();
+  return (
+    <View className="mb-4">
+      <Text style={font.medium} className="mb-1.5 text-xs uppercase tracking-widest text-moss">
+        {t(label)}
+      </Text>
+      {Platform.OS === 'web' ? (
+        <input
+          type="time"
+          dir="ltr"
+          value={value}
+          onChange={(event) => onChange(event.currentTarget.value)}
+          style={{
+            width: '100%',
+            boxSizing: 'border-box',
+            fontFamily: 'Outfit_400Regular',
+            fontSize: 16,
+            color: '#06243F',
+            background: '#ffffff',
+            border: '1px solid #C5D7E4',
+            borderRadius: 12,
+            padding: 12,
+          }}
+        />
+      ) : (
+        <TextInput
+          value={value}
+          onChangeText={onChange}
+          placeholder="09:30"
+          placeholderTextColor="#7A90A3"
+          autoCapitalize="none"
+          keyboardType="numbers-and-punctuation"
           className="rounded-xl border border-line bg-card px-3 py-3 text-base text-ink"
           style={font.sans}
         />
@@ -197,9 +237,9 @@ export function MonthField({
               boxSizing: 'border-box',
               fontFamily: 'Outfit_400Regular',
               fontSize: 16,
-              color: '#123033',
+              color: '#06243F',
               background: '#ffffff',
-              border: '1px solid #c9e4e4',
+              border: '1px solid #C5D7E4',
               borderRadius: 12,
               padding: 12,
               textAlign: lang === 'ar' ? 'right' : 'left',
@@ -229,7 +269,7 @@ export function MonthField({
           value={value}
           onChangeText={onChange}
           placeholder="YYYY-MM"
-          placeholderTextColor="#7a9495"
+          placeholderTextColor="#7A90A3"
           autoCapitalize="none"
           className="rounded-xl border border-line bg-card px-3 py-3 text-base text-ink"
           style={font.sans}
@@ -251,8 +291,8 @@ export function Button({
   tone?: 'primary' | 'pine' | 'ghost' | 'danger';
 }) {
   const { t } = useI18n();
-  const background = tone === 'primary' ? '#4BBBBC' : tone === 'pine' ? '#0f5c5e' : tone === 'danger' ? '#9b3b36' : 'transparent';
-  const color = tone === 'ghost' ? '#123033' : '#ffffff';
+  const background = tone === 'primary' ? '#03B6D4' : tone === 'pine' ? '#02376A' : tone === 'danger' ? '#9b3b36' : 'transparent';
+  const color = tone === 'ghost' ? '#02376A' : '#ffffff';
   return (
     <Pressable
       accessibilityRole="button"
@@ -281,11 +321,11 @@ export function Chip({ label, active, onPress, raw = false }: { label: string; a
         wash
           ? { backgroundColor: active ? wash.mark : wash.bg, borderColor: wash.mark }
           : active
-            ? { backgroundColor: '#0f5c5e', borderColor: '#0f5c5e' }
+            ? { backgroundColor: '#02376A', borderColor: '#02376A' }
             : undefined
       }
     >
-      <Text style={[font.medium, { color: active ? '#ffffff' : wash ? wash.fg : '#123033' }]} className="text-sm">
+      <Text style={[font.medium, { color: active ? '#ffffff' : wash ? wash.fg : '#06243F' }]} className="text-sm">
         {shown}
       </Text>
     </Pressable>
@@ -304,16 +344,8 @@ export function StatusPill({ status }: { status: VisitStatus }) {
   );
 }
 
-export function TherapyPill({ therapy }: { therapy?: string | null }) {
-  const { t } = useI18n();
-  const tone = therapyTone(therapy);
-  return (
-    <View className="rounded-full border px-2.5 py-1" style={{ backgroundColor: '#ffffff', borderColor: tone.line }}>
-      <Text style={[font.medium, { color: tone.fg }]} className="text-xs">
-        {t(tone.label)}
-      </Text>
-    </View>
-  );
+export function TherapyPill(_props: { therapy?: string | null }) {
+  return null;
 }
 
 export function FilterIcon({ color }: { color: string }) {

@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import type { DashboardReport, Doctor, DocumentRow, IncomeMonth, Instrument, OutcomeCategoryKey, OutcomeMonth, Patient, PickedFile, Reservation, User, VisitStatus } from './types';
+import type { DashboardReport, Doctor, DocumentRow, IncomeMonth, Instrument, InstrumentInput, OutcomeCategoryKey, OutcomeMonth, Patient, Pharmacy, PharmacyInput, PharmacyOrder, PharmacyVisit, PickedFile, Reservation, User, VisitStatus } from './types';
 
 const TOKEN_KEY = 'halden.token';
 
@@ -27,6 +27,29 @@ export function getToken() {
 export function setToken(token: string | null) {
   if (token) return AsyncStorage.setItem(TOKEN_KEY, token);
   return AsyncStorage.removeItem(TOKEN_KEY);
+}
+
+function instrumentBody(input: InstrumentInput) {
+  const body = new FormData();
+  body.append('name', input.name);
+  body.append('summary', input.summary);
+  body.append('description', input.description);
+  body.append('category', input.category);
+  body.append('price', String(input.price));
+  body.append('paidPrice', String(input.paidPrice));
+  body.append('quantity', String(input.quantity));
+  if (input.image) {
+    if (Platform.OS === 'web' && input.image.file) {
+      body.append('image', input.image.file);
+    } else {
+      body.append('image', {
+        uri: input.image.uri,
+        name: input.image.name,
+        type: input.image.mimeType || 'image/jpeg',
+      } as unknown as Blob);
+    }
+  }
+  return body;
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -68,6 +91,34 @@ export const api = {
   },
   me() {
     return request<{ user: User }>('/api/auth/me');
+  },
+  pharmacies(q: string, governorate: string) {
+    const params = new URLSearchParams();
+    if (q.trim()) params.set('q', q.trim());
+    if (governorate && governorate !== 'All') params.set('governorate', governorate);
+    return request<{ pharmacies: Pharmacy[]; governorates: string[] }>(`/api/pharmacies?${params.toString()}`);
+  },
+  createPharmacy(body: PharmacyInput) {
+    return request<{ pharmacy: Pharmacy }>('/api/pharmacies', { method: 'POST', body: JSON.stringify(body) });
+  },
+  updatePharmacy(id: number, body: PharmacyInput) {
+    return request<{ pharmacy: Pharmacy }>(`/api/pharmacies/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+  },
+  pharmacy(id: number) {
+    return request<{ pharmacy: Pharmacy; orders: PharmacyOrder[]; totalSpent: number }>(`/api/pharmacies/${id}`);
+  },
+  pharmacyVisits(from: string, to: string) {
+    const params = new URLSearchParams({ from, to });
+    return request<{ visits: PharmacyVisit[] }>(`/api/pharmacies/visits?${params.toString()}`);
+  },
+  createPharmacyVisit(id: number, body: { visitedOn: string; visitTime: string }) {
+    return request<{ visit: PharmacyVisit }>(`/api/pharmacies/${id}/visits`, { method: 'POST', body: JSON.stringify(body) });
+  },
+  createPharmacyOrder(
+    id: number,
+    body: { boughtOn: string; items: { name: string; quantity: number; unitPrice: number; listPrice?: number; discountPercent?: number }[] },
+  ) {
+    return request<{ order: PharmacyOrder }>(`/api/pharmacies/${id}/orders`, { method: 'POST', body: JSON.stringify(body) });
   },
   patients(q: string, today: string) {
     const params = new URLSearchParams({ today });
@@ -138,11 +189,12 @@ export const api = {
     const params = new URLSearchParams({ month });
     return request<DashboardReport>(`/api/dashboard?${params.toString()}`);
   },
-  documents(query: { q?: string; patientId?: number; staffId?: number; archive?: boolean } = {}) {
+  documents(query: { q?: string; patientId?: number; staffId?: number; pharmacyId?: number; archive?: boolean } = {}) {
     const params = new URLSearchParams();
     if (query.q?.trim()) params.set('q', query.q.trim());
     if (query.patientId) params.set('patientId', String(query.patientId));
     if (query.staffId) params.set('staffId', String(query.staffId));
+    if (query.pharmacyId) params.set('pharmacyId', String(query.pharmacyId));
     if (query.archive) params.set('archive', '1');
     return request<{ documents: DocumentRow[] }>(`/api/documents?${params.toString()}`);
   },
@@ -150,17 +202,19 @@ export const api = {
     return request<{
       patients: { id: number; fullName: string; therapyType: string | null; documents: number }[];
       staff: { id: number; name: string; therapyType: string | null; documents: number }[];
+      pharmacies: { id: number; name: string; governorate: string; village: string | null; city: string | null; documents: number }[];
     }>('/api/documents/people');
   },
   generateReport(patientId: number) {
     return request<{ name: string; read: number; skipped: number }>(`/api/patients/${patientId}/report`, { method: 'POST' });
   },
-  createDocument(input: { name: string; description?: string; patientId?: number | null; staffId?: number | null; file: PickedFile }) {
+  createDocument(input: { name: string; description?: string; patientId?: number | null; staffId?: number | null; pharmacyId?: number | null; file: PickedFile }) {
     const body = new FormData();
     body.append('name', input.name);
     if (input.description) body.append('description', input.description);
     if (input.patientId) body.append('patientId', String(input.patientId));
     if (input.staffId) body.append('staffId', String(input.staffId));
+    if (input.pharmacyId) body.append('pharmacyId', String(input.pharmacyId));
     if (Platform.OS === 'web' && input.file.file) {
       body.append('file', input.file.file);
     } else {
@@ -196,34 +250,17 @@ export const api = {
   deleteUser(id: number) {
     return request<{ ok: true }>(`/api/users/${id}`, { method: 'DELETE' });
   },
-  instruments(therapy?: string) {
-    const params = new URLSearchParams();
-    if (therapy) params.set('therapy', therapy);
-    const query = params.toString();
-    return request<{ instruments: Instrument[] }>(`/api/instruments${query ? `?${query}` : ''}`);
+  instruments() {
+    return request<{ instruments: Instrument[]; categories: string[] }>('/api/instruments');
   },
-  createInstrument(input: { name: string; usedFor: string; therapyType: string; price: number; image: PickedFile }) {
-    const body = new FormData();
-    body.append('name', input.name);
-    body.append('usedFor', input.usedFor);
-    body.append('therapyType', input.therapyType);
-    body.append('price', String(input.price));
-    if (Platform.OS === 'web' && input.image.file) {
-      body.append('image', input.image.file);
-    } else {
-      body.append('image', {
-        uri: input.image.uri,
-        name: input.image.name,
-        type: input.image.mimeType || 'image/jpeg',
-      } as unknown as Blob);
-    }
-    return request<{ instrument: Instrument }>('/api/instruments', { method: 'POST', body });
+  instrument(id: number) {
+    return request<{ instrument: Instrument }>(`/api/instruments/${id}`);
   },
-  updateInstrument(id: number, price: number) {
-    return request<{ instrument: Instrument }>(`/api/instruments/${id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ price }),
-    });
+  createInstrument(input: InstrumentInput) {
+    return request<{ instrument: Instrument }>('/api/instruments', { method: 'POST', body: instrumentBody(input) });
+  },
+  updateInstrument(id: number, input: InstrumentInput) {
+    return request<{ instrument: Instrument }>(`/api/instruments/${id}`, { method: 'PATCH', body: instrumentBody(input) });
   },
   deleteInstrument(id: number) {
     return request<{ ok: true }>(`/api/instruments/${id}`, { method: 'DELETE' });

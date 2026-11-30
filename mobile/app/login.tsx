@@ -3,6 +3,7 @@ import { Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } fro
 import { Redirect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BrandLogo } from '../components/BrandLogo';
 import { Banner, RolePill, font } from '../components/ui';
 import { useAuth } from '../lib/auth';
 import { LanguageSwitch, useI18n } from '../lib/i18n';
@@ -11,9 +12,7 @@ import { WIDE } from '../lib/format';
 import type { Role } from '../lib/types';
 
 const DEMOS: { role: Role; name: string; email: string; password: string; note: string }[] = [
-  { role: 'admin', name: 'Amina Farid', email: 'admin@halden.clinic', password: 'admin123', note: 'Full desk, staff, and deleting records' },
-  { role: 'sub-admin', name: 'Noah Keller', email: 'subadmin@halden.clinic', password: 'subadmin123', note: 'Book, edit, and add documents' },
-  { role: 'user', name: 'Sara Idris', email: 'user@halden.clinic', password: 'user123', note: 'See the day and book a visit' },
+  { role: 'admin', name: 'Amina Farid', email: 'admin@halden.clinic', password: 'admin123', note: 'The admin dashboard' },
 ];
 
 export default function LoginScreen() {
@@ -67,7 +66,7 @@ export default function LoginScreen() {
         autoCorrect={false}
         keyboardType="email-address"
         placeholder="you@halden.clinic"
-        placeholderTextColor="#7a9495"
+        placeholderTextColor="#7A90A3"
         className="mb-4 rounded-xl border border-line bg-card px-3 py-3 text-base text-ink"
         style={font.sans}
       />
@@ -80,7 +79,7 @@ export default function LoginScreen() {
         secureTextEntry
         autoCapitalize="none"
         placeholder={t('Password')}
-        placeholderTextColor="#7a9495"
+        placeholderTextColor="#7A90A3"
         className="mb-5 rounded-xl border border-line bg-card px-3 py-3 text-base text-ink"
         style={font.sans}
         onSubmitEditing={() => void submit()}
@@ -135,23 +134,11 @@ export default function LoginScreen() {
     <View className={`flex-1 bg-paper ${wide ? 'flex-row' : ''}`} style={{ paddingTop: wide ? 0 : insets.top }}>
       <View className={wide ? 'w-[46%] justify-between bg-pine px-12 py-16' : 'bg-pine px-6 py-8'} style={wide ? { paddingTop: Math.max(insets.top, 48) } : undefined}>
         <View>
-          <Text style={font.medium} className="text-xs uppercase tracking-widest text-sand">
-            {t('Sekretariat')}
-          </Text>
-          <Text style={font.display} className={`text-card ${wide ? 'mt-4 text-6xl' : 'mt-2 text-4xl'}`}>
-            {t('Sekretariat')}
-          </Text>
-          <Text style={font.sans} className="mt-3 max-w-sm text-base leading-6 text-sand">
+          <BrandLogo width={wide ? 320 : 230} plate />
+          <Text style={font.sans} className="mt-6 max-w-sm text-base leading-6 text-sand">
             {t('Today’s book, the month, and the sessions for each patient.')}
           </Text>
         </View>
-        {wide ? (
-          <View>
-            <RoleLine role="Admin" text="Runs the desk, including staff accounts." />
-            <RoleLine role="Sub-admin" text="Books, edits, and files documents." />
-            <RoleLine role="User" text="Reads the day and books a visit." />
-          </View>
-        ) : null}
       </View>
       <ScrollView
         className="flex-1"
@@ -160,20 +147,6 @@ export default function LoginScreen() {
       >
         {form}
       </ScrollView>
-    </View>
-  );
-}
-
-function RoleLine({ role, text }: { role: string; text: string }) {
-  const { t } = useI18n();
-  return (
-    <View className="mb-4">
-      <Text style={font.semibold} className="text-base text-card">
-        {t(role)}
-      </Text>
-      <Text style={font.sans} className="text-sm text-sand">
-        {t(text)}
-      </Text>
     </View>
   );
 }

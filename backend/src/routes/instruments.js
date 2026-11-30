@@ -5,8 +5,7 @@ const multer = require('multer');
 
 const { pool } = require('../db');
 const { requireAuth, requireRole } = require('../auth');
-const { asyncHandler, fail, money, text } = require('../http');
-const { THERAPY_SET } = require('../care');
+const { asyncHandler, fail, money, text, wholeNumber } = require('../http');
 const { uploadsDir } = require('../paths');
 
 const IMAGES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
@@ -37,11 +36,17 @@ router.use(requireAuth);
 const instrumentSelect = `
   SELECT
     i.id,
-    i.therapy_type AS "therapyType",
+    COALESCE(NULLIF(btrim(i.category), ''), i.therapy_type) AS category,
+    COALESCE(NULLIF(btrim(i.category), ''), i.therapy_type) AS "therapyType",
     i.name,
+    COALESCE(i.summary, i.used_for, '') AS summary,
+    COALESCE(i.description, '') AS description,
+    COALESCE(i.quantity, 0) AS quantity,
     i.used_for AS "usedFor",
     i.price::float8 AS price,
+    i.paid_price::float8 AS "paidPrice",
     i.priced_at AS "pricedAt",
+    i.paid_at AS "paidAt",
     i.file_name AS "fileName",
     i.stored_name AS "storedName",
     i.mime_type AS "mimeType",
@@ -56,20 +61,59 @@ function publicInstrument(row) {
   return { ...instrument, hasImage: Boolean(storedName) };
 }
 
+async function recordedCategories() {
+  const { rows } = await pool.query(`
+    SELECT DISTINCT COALESCE(NULLIF(btrim(category), ''), therapy_type) AS category
+    FROM instruments
+    WHERE COALESCE(NULLIF(btrim(category), ''), therapy_type) IS NOT NULL
+    ORDER BY 1
+  `);
+  return rows.map((row) => row.category);
+}
+
+function discardUpload(file) {
+  if (!file) return;
+  const full = path.resolve(uploadsDir, path.basename(file.filename));
+  if (full.startsWith(path.resolve(uploadsDir)) && fs.existsSync(full)) fs.unlinkSync(full);
+}
+
+function unlinkStored(storedName) {
+  if (!storedName) return;
+  const full = path.resolve(uploadsDir, path.basename(storedName));
+  if (full.startsWith(path.resolve(uploadsDir)) && fs.existsSync(full)) fs.unlinkSync(full);
+}
+
+async function readInstrument(body) {
+  const name = text(body.name, 160, 'Title');
+  const summary = text(body.summary, 240, 'Small description') || '';
+  const description = text(body.description, 4000, 'Description') || '';
+  const category = await canonicalCategory(body.category);
+  const price = money(body.price, 'Price');
+  const paidPrice = money(body.paidPrice, 'Price paid');
+  const quantity = wholeNumber(body.quantity, 'Quantity');
+  if (!name) throw fail(400, 'Name the equipment.');
+  if (price == null) throw fail(400, 'Enter the price.');
+  if (paidPrice == null) throw fail(400, 'Enter the price paid.');
+  if (paidPrice >= price) throw fail(400, 'The price paid has to be less than the selling price.');
+  if (quantity == null) throw fail(400, 'Enter the quantity.');
+  return { name, summary, description, category, price, paidPrice, quantity };
+}
+
+async function canonicalCategory(value) {
+  const entered = text(value, 80, 'Category');
+  if (!entered || entered.length < 2) throw fail(400, 'Enter a category.');
+  const categories = await recordedCategories();
+  return categories.find((item) => item.toLowerCase() === entered.toLowerCase()) || entered;
+}
+
 router.get(
   '/',
   asyncHandler(async (req, res) => {
-    const therapy = text(req.query.therapy, 80, 'Therapy');
-    if (therapy && !THERAPY_SET.has(therapy)) throw fail(400, 'Choose a therapy type.');
-    const { rows } = await pool.query(
-      `
+    const { rows } = await pool.query(`
       ${instrumentSelect}
-      WHERE ($1::text IS NULL OR i.therapy_type = $1)
-      ORDER BY i.therapy_type, i.name
-      `,
-      [therapy],
-    );
-    res.json({ instruments: rows.map(publicInstrument) });
+      ORDER BY category, i.name
+    `);
+    res.json({ instruments: rows.map(publicInstrument), categories: await recordedCategories() });
   }),
 );
 
@@ -86,25 +130,37 @@ router.post(
     });
   },
   asyncHandler(async (req, res) => {
-    const name = text(req.body.name, 160, 'Name');
-    const usedFor = text(req.body.usedFor, 2000, 'Used for');
-    const therapyType = text(req.body.therapyType, 80, 'Therapy');
-    const price = money(req.body.price, 'Price');
-    if (!therapyType || !THERAPY_SET.has(therapyType)) throw fail(400, 'Choose a therapy type.');
-    if (!name) throw fail(400, 'Name the instrument.');
-    if (!usedFor) throw fail(400, 'Say what the instrument is used for.');
-    if (price == null) throw fail(400, 'Enter the price.');
-    if (!req.file) throw fail(400, 'Add a photo of the instrument.');
-    const { rows } = await pool.query(
-      `
-      INSERT INTO instruments (therapy_type, name, used_for, price, priced_at, file_name, stored_name, mime_type, added_by)
-      VALUES ($1, $2, $3, $4, now(), $5, $6, $7, $8)
-      RETURNING id
-      `,
-      [therapyType, name, usedFor, price, req.file.originalname, req.file.filename, req.file.mimetype, req.user.id],
-    );
-    const created = await pool.query(`${instrumentSelect} WHERE i.id = $1`, [rows[0].id]);
-    res.status(201).json({ instrument: publicInstrument(created.rows[0]) });
+    try {
+      const input = await readInstrument(req.body);
+      const { rows } = await pool.query(
+        `
+        INSERT INTO instruments (
+          therapy_type, category, name, used_for, summary, description, quantity, price, paid_price, priced_at, paid_at,
+          file_name, stored_name, mime_type, added_by
+        )
+        VALUES ($1, $1, $2, $3, $3, $4, $5, $6, $7, now(), CASE WHEN $7 > 0 THEN now() ELSE NULL END, $8, $9, $10, $11)
+        RETURNING id
+        `,
+        [
+          input.category,
+          input.name,
+          input.summary,
+          input.description,
+          input.quantity,
+          input.price,
+          input.paidPrice,
+          req.file?.originalname || null,
+          req.file?.filename || null,
+          req.file?.mimetype || null,
+          req.user.id,
+        ],
+      );
+      const created = await pool.query(`${instrumentSelect} WHERE i.id = $1`, [rows[0].id]);
+      res.status(201).json({ instrument: publicInstrument(created.rows[0]) });
+    } catch (error) {
+      discardUpload(req.file);
+      throw error;
+    }
   }),
 );
 
@@ -125,24 +181,79 @@ router.get(
   }),
 );
 
+router.get(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) throw fail(400, 'Choose an equipment.');
+    const { rows } = await pool.query(`${instrumentSelect} WHERE i.id = $1`, [id]);
+    if (!rows[0]) throw fail(404, 'Instrument not found.');
+    res.json({ instrument: publicInstrument(rows[0]) });
+  }),
+);
+
 router.patch(
   '/:id',
   requireRole('admin'),
+  (req, res, next) => {
+    upload.single('image')(req, res, (error) => {
+      if (!error) return next();
+      if (error.code === 'LIMIT_FILE_SIZE') {
+        return res.status(400).json({ error: 'Images must be 8 MB or smaller.' });
+      }
+      if (error.status) return res.status(error.status).json({ error: error.message });
+      return next(error);
+    });
+  },
   asyncHandler(async (req, res) => {
-    const price = money(req.body.price, 'Price');
-    if (price == null) throw fail(400, 'Enter the price.');
-    const { rows } = await pool.query(
-      `
-      UPDATE instruments
-      SET price = $1, priced_at = now()
-      WHERE id = $2
-      RETURNING id
-      `,
-      [price, req.params.id],
-    );
-    if (!rows[0]) throw fail(404, 'Instrument not found.');
-    const updated = await pool.query(`${instrumentSelect} WHERE i.id = $1`, [rows[0].id]);
-    res.json({ instrument: publicInstrument(updated.rows[0]) });
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) throw fail(400, 'Choose an equipment.');
+    try {
+      const input = await readInstrument(req.body);
+      const current = await pool.query('SELECT stored_name FROM instruments WHERE id = $1', [id]);
+      if (!current.rows[0]) throw fail(404, 'Instrument not found.');
+      const { rows } = await pool.query(
+        `
+        UPDATE instruments
+        SET
+          therapy_type = $1,
+          category = $1,
+          name = $2,
+          used_for = $3,
+          summary = $3,
+          description = $4,
+          quantity = $5,
+          price = $6,
+          paid_price = $7,
+          priced_at = CASE WHEN price IS DISTINCT FROM $6 THEN now() ELSE priced_at END,
+          paid_at = CASE WHEN paid_price IS DISTINCT FROM $7 THEN now() ELSE paid_at END,
+          file_name = COALESCE($8, file_name),
+          stored_name = COALESCE($9, stored_name),
+          mime_type = COALESCE($10, mime_type)
+        WHERE id = $11
+        RETURNING id
+        `,
+        [
+          input.category,
+          input.name,
+          input.summary,
+          input.description,
+          input.quantity,
+          input.price,
+          input.paidPrice,
+          req.file?.originalname || null,
+          req.file?.filename || null,
+          req.file?.mimetype || null,
+          id,
+        ],
+      );
+      if (req.file && current.rows[0].stored_name) unlinkStored(current.rows[0].stored_name);
+      const updated = await pool.query(`${instrumentSelect} WHERE i.id = $1`, [rows[0].id]);
+      res.json({ instrument: publicInstrument(updated.rows[0]) });
+    } catch (error) {
+      discardUpload(req.file);
+      throw error;
+    }
   }),
 );
 

@@ -3,7 +3,7 @@ import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { Redirect, useFocusEffect } from 'expo-router';
 
 import { Screen } from '../../components/Screen';
-import { Banner, PageTitle, TherapyPill, font, therapySurface } from '../../components/ui';
+import { Banner, PageTitle, font } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import {
@@ -17,7 +17,7 @@ import {
   toISO,
   todayISO,
 } from '../../lib/format';
-import { useI18n } from '../../lib/i18n';
+import { plural, useI18n } from '../../lib/i18n';
 import { canSeeIncome } from '../../lib/permissions';
 import type { IncomeMonth } from '../../lib/types';
 
@@ -31,8 +31,9 @@ type DaySession = {
   patientName: string;
   amount: number;
   startTime: string;
-  type: (typeof CARD_ORDER)[number];
-  therapyType?: string | null;
+  type: string;
+  kind: 'session' | 'purchase';
+  items?: number;
 };
 
 function sessionsByDate(report: IncomeMonth | null) {
@@ -51,13 +52,32 @@ function sessionsByDate(report: IncomeMonth | null) {
           amount: item.amount,
           startTime: item.startTime,
           type: category.type,
-          therapyType: item.therapyType,
+          kind: 'session',
         });
       });
     });
   });
+  (report?.purchases ?? []).forEach((purchase) => {
+    let entry = map.get(purchase.date);
+    if (!entry) {
+      entry = { total: 0, sessions: [] };
+      map.set(purchase.date, entry);
+    }
+    entry.total = Math.round((entry.total + purchase.total) * 100) / 100;
+    entry.sessions.push({
+      patientName: purchase.pharmacyName,
+      amount: purchase.total,
+      startTime: '',
+      type: 'Purchase',
+      kind: 'purchase',
+      items: purchase.items.length,
+    });
+  });
   map.forEach((entry) => {
-    entry.sessions.sort((left, right) => left.startTime.localeCompare(right.startTime) || left.patientName.localeCompare(right.patientName));
+    entry.sessions.sort((left, right) => {
+      if (left.kind !== right.kind) return left.kind === 'purchase' ? 1 : -1;
+      return left.startTime.localeCompare(right.startTime) || left.patientName.localeCompare(right.patientName);
+    });
   });
   return map;
 }
@@ -97,11 +117,6 @@ export default function IncomeScreen() {
   const cells = useMemo(() => monthCells(cursor.year, cursor.month), [cursor]);
   const selectedDay = byDate.get(selected);
   const today = todayISO();
-  const totals = CARD_ORDER.map((type) => ({
-    label: type,
-    amount: report?.categories.find((category) => category.type === type)?.total ?? 0,
-  }));
-  const cards = [...totals, { label: 'Total', amount: report?.total ?? 0 }];
 
   function shiftMonth(amount: number) {
     const next = new Date(cursor.year, cursor.month + amount, 1);
@@ -127,7 +142,7 @@ export default function IncomeScreen() {
     setTimeout(revealSessions, 120);
   }
 
-  if (!user || !canSeeIncome(user.role)) return <Redirect href="/bookings" />;
+  if (!user || !canSeeIncome(user.role)) return <Redirect href="/dashboard" />;
 
   return (
     <Screen ref={screenRef}>
@@ -138,19 +153,13 @@ export default function IncomeScreen() {
       />
       {error ? <Banner tone="error">{error}</Banner> : null}
 
-      <View className="mb-6 flex-row" style={{ marginHorizontal: -6 }}>
-        {cards.map((card) => (
-          <View key={card.label} className="flex-1" style={{ paddingHorizontal: 6 }}>
-            <View className="rounded-2xl border border-line bg-card p-4">
-              <Text style={font.medium} className="text-xs uppercase tracking-widest text-moss">
-                {t(card.label)}
-              </Text>
-              <Text style={font.display} className="mt-1 text-2xl text-ink">
-                {dollars(card.amount)}
-              </Text>
-            </View>
-          </View>
-        ))}
+      <View className="mb-6 self-start rounded-2xl border border-line bg-card p-4" style={{ minWidth: 220 }}>
+        <Text style={font.medium} className="text-xs uppercase tracking-widest text-moss">
+          {t('Total')}
+        </Text>
+        <Text style={font.display} className="mt-1 text-2xl text-ink">
+          {dollars(report?.total ?? 0)}
+        </Text>
       </View>
 
       <View className="mb-4 flex-row items-center justify-between">
@@ -201,16 +210,16 @@ export default function IncomeScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={`${iso}${amount ? `, ${dollars(amount)}` : ''}`}
                 onPress={() => chooseDay(iso)}
-                style={{ width: `${100 / 7}%`, minHeight: 88, backgroundColor: active ? '#0f5c5e' : 'transparent' }}
+                style={{ width: `${100 / 7}%`, minHeight: 88, backgroundColor: active ? '#02376A' : 'transparent' }}
                 className="border-b border-r border-line p-1.5"
               >
-                <Text style={[font.semibold, { color: active ? '#ffffff' : inMonth ? '#123033' : '#a8c4c4' }]} className="text-sm">
+                <Text style={[font.semibold, { color: active ? '#ffffff' : inMonth ? '#06243F' : '#A8BCCB' }]} className="text-sm">
                   {date.getDate()}
                   {iso === today ? ' ·' : ''}
                 </Text>
                 {amount > 0 ? (
                   <Text
-                    style={[font.medium, { color: active ? '#f3fbfb' : inMonth ? '#0f5c5e' : '#a8c4c4', fontVariant: ['tabular-nums'] }]}
+                    style={[font.medium, { color: active ? '#F3F8FB' : inMonth ? '#02376A' : '#A8BCCB', fontVariant: ['tabular-nums'] }]}
                     className="mt-1 text-xs"
                     numberOfLines={1}
                   >
@@ -240,19 +249,19 @@ export default function IncomeScreen() {
           selectedDay.sessions.map((session, index) => (
             <View
               key={`${session.startTime}-${session.patientName}-${index}`}
-              className="mb-2 flex-row items-center justify-between rounded-2xl border px-4 py-3"
-              style={therapySurface(session.therapyType)}
+              className="mb-2 flex-row items-center justify-between rounded-2xl border border-line bg-card px-4 py-3"
             >
               <View className="me-3 flex-1">
                 <Text style={[font.semibold, nameAlign]} className="text-base text-ink">
                   {session.patientName}
                 </Text>
                 <Text style={[font.sans, nameAlign]} className="mt-0.5 text-sm text-mute">
-                  {latinRun(session.startTime)} · {t(session.type)}
+                  {session.kind === 'purchase'
+                    ? `${t('Purchase')} · ${plural(session.items ?? 0, '1 item', '{n} items')}`
+                    : `${latinRun(session.startTime)} · ${t(session.type)}`}
                 </Text>
               </View>
               <View className="items-end">
-                <TherapyPill therapy={session.therapyType} />
                 <Text style={[font.semibold, { fontVariant: ['tabular-nums'] }]} className="mt-1 text-base text-ink">
                   {dollars(session.amount)}
                 </Text>

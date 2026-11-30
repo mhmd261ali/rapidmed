@@ -72,10 +72,11 @@ router.get(
       ),
       pool.query(
         `
-        SELECT i.therapy_type AS therapy, COALESCE(SUM(i.price), 0)::float8 AS outcome
+        SELECT i.therapy_type AS therapy, COALESCE(SUM(i.paid_price * i.quantity), 0)::float8 AS outcome
         FROM instruments i
-        WHERE i.priced_at >= $1::timestamptz
-          AND i.priced_at < $2::timestamptz
+        WHERE i.paid_price > 0
+          AND i.paid_at >= $1::timestamptz
+          AND i.paid_at < $2::timestamptz
         GROUP BY 1
         `,
         priced,
