@@ -61,6 +61,16 @@ function publicInstrument(row) {
   return { ...instrument, hasImage: Boolean(storedName) };
 }
 
+// Every stock increase is an expense: quantity added x the price paid for each one,
+// counted in the month it was added (see outcome/dashboard reports).
+async function recordStockAddition(client, instrumentId, quantity, paidPrice) {
+  if (!quantity || quantity <= 0) return;
+  await client.query(
+    'INSERT INTO instrument_stock_additions (instrument_id, quantity, paid_price) VALUES ($1, $2, $3)',
+    [instrumentId, quantity, paidPrice],
+  );
+}
+
 async function recordedCategories() {
   const { rows } = await pool.query(`
     SELECT DISTINCT COALESCE(NULLIF(btrim(category), ''), therapy_type) AS category
@@ -130,15 +140,17 @@ router.post(
     });
   },
   asyncHandler(async (req, res) => {
+    const client = await pool.connect();
     try {
       const input = await readInstrument(req.body);
-      const { rows } = await pool.query(
+      await client.query('BEGIN');
+      const { rows } = await client.query(
         `
         INSERT INTO instruments (
           therapy_type, category, name, used_for, summary, description, quantity, price, paid_price, priced_at, paid_at,
           file_name, stored_name, mime_type, added_by
         )
-        VALUES ($1, $1, $2, $3, $3, $4, $5, $6, $7, now(), CASE WHEN $7 > 0 THEN now() ELSE NULL END, $8, $9, $10, $11)
+        VALUES ($1, $1, $2, $3, $3, $4, $5, $6::numeric, $7::numeric, now(), CASE WHEN $7::numeric > 0 THEN now() ELSE NULL END, $8, $9, $10, $11)
         RETURNING id
         `,
         [
@@ -155,11 +167,16 @@ router.post(
           req.user.id,
         ],
       );
+      await recordStockAddition(client, rows[0].id, input.quantity, input.paidPrice);
+      await client.query('COMMIT');
       const created = await pool.query(`${instrumentSelect} WHERE i.id = $1`, [rows[0].id]);
       res.status(201).json({ instrument: publicInstrument(created.rows[0]) });
     } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
       discardUpload(req.file);
       throw error;
+    } finally {
+      client.release();
     }
   }),
 );
@@ -210,7 +227,7 @@ router.patch(
     if (!Number.isInteger(id)) throw fail(400, 'Choose an equipment.');
     try {
       const input = await readInstrument(req.body);
-      const current = await pool.query('SELECT stored_name FROM instruments WHERE id = $1', [id]);
+      const current = await pool.query('SELECT stored_name, quantity FROM instruments WHERE id = $1', [id]);
       if (!current.rows[0]) throw fail(404, 'Instrument not found.');
       const { rows } = await pool.query(
         `
@@ -247,6 +264,9 @@ router.patch(
           id,
         ],
       );
+      // Raising the quantity here is a stock purchase too: record the increase as an expense.
+      const increase = input.quantity - (Number(current.rows[0].quantity) || 0);
+      if (increase > 0) await recordStockAddition(pool, id, increase, input.paidPrice);
       if (req.file && current.rows[0].stored_name) unlinkStored(current.rows[0].stored_name);
       const updated = await pool.query(`${instrumentSelect} WHERE i.id = $1`, [rows[0].id]);
       res.json({ instrument: publicInstrument(updated.rows[0]) });
@@ -254,6 +274,36 @@ router.patch(
       discardUpload(req.file);
       throw error;
     }
+  }),
+);
+
+router.post(
+  '/:id/add-quantity',
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) throw fail(400, 'Choose an equipment.');
+    const quantity = wholeNumber(req.body?.quantity, 'Quantity');
+    if (quantity == null || quantity < 1) throw fail(400, 'Enter a quantity of at least 1.');
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const current = await client.query(
+        'SELECT id, paid_price::float8 AS "paidPrice" FROM instruments WHERE id = $1 FOR UPDATE',
+        [id],
+      );
+      if (!current.rows[0]) throw fail(404, 'Instrument not found.');
+      await client.query('UPDATE instruments SET quantity = quantity + $2 WHERE id = $1', [id, quantity]);
+      await recordStockAddition(client, id, quantity, Number(current.rows[0].paidPrice) || 0);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+    const updated = await pool.query(`${instrumentSelect} WHERE i.id = $1`, [id]);
+    res.json({ instrument: publicInstrument(updated.rows[0]) });
   }),
 );
 

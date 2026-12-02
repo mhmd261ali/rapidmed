@@ -19,6 +19,7 @@ const outcomeRoutes = require('./routes/outcome');
 const dashboardRoutes = require('./routes/dashboard');
 const settingsRoutes = require('./routes/settings');
 const pharmacyRoutes = require('./routes/pharmacies');
+const catalogRoutes = require('./routes/catalog');
 
 const app = express();
 app.disable('x-powered-by');
@@ -41,6 +42,7 @@ app.use('/api/outcome', outcomeRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/pharmacies', pharmacyRoutes);
+app.use('/api/catalog', catalogRoutes);
 
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Not found.' });
@@ -176,6 +178,25 @@ async function main() {
   await pool.query(`ALTER TABLE clinic_settings ADD COLUMN IF NOT EXISTS reminder_mode TEXT NOT NULL DEFAULT 'before'`);
   await pool.query(`ALTER TABLE clinic_settings ADD COLUMN IF NOT EXISTS reminder_time TIME NOT NULL DEFAULT '18:00'`);
   await pool.query('DELETE FROM documents WHERE stored_name IS NULL OR file_name IS NULL');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS instrument_stock_additions (
+      id SERIAL PRIMARY KEY,
+      instrument_id INTEGER NOT NULL REFERENCES instruments (id) ON DELETE CASCADE,
+      quantity INTEGER NOT NULL CHECK (quantity > 0),
+      paid_price NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (paid_price >= 0),
+      added_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS instrument_stock_additions_instrument_idx ON instrument_stock_additions (instrument_id, added_at)');
+  // Seed each item's current stock as its first expense record, dated when its price paid was saved,
+  // so expense totals stay exactly what they were before additions were tracked separately.
+  await pool.query(`
+    INSERT INTO instrument_stock_additions (instrument_id, quantity, paid_price, added_at)
+    SELECT i.id, i.quantity, i.paid_price, COALESCE(i.paid_at, i.created_at, now())
+    FROM instruments i
+    WHERE i.quantity > 0
+      AND NOT EXISTS (SELECT 1 FROM instrument_stock_additions a WHERE a.instrument_id = i.id)
+  `);
   await pharmacyRoutes.ensurePharmacies();
   await documentRoutes.ensureDocuments();
   const port = Number(process.env.PORT || 4000);

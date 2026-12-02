@@ -1,4 +1,4 @@
-DROP TABLE IF EXISTS outcome_payments, instruments, documents, reservations, patients, therapies, users;
+DROP TABLE IF EXISTS outcome_payments, instrument_stock_additions, instruments, documents, reservations, patients, therapies, users;
 
 CREATE TABLE users (
   id SERIAL PRIMARY KEY,
@@ -77,6 +77,15 @@ CREATE TABLE instruments (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE TABLE instrument_stock_additions (
+  id SERIAL PRIMARY KEY,
+  instrument_id INTEGER NOT NULL REFERENCES instruments (id) ON DELETE CASCADE,
+  quantity INTEGER NOT NULL CHECK (quantity > 0),
+  paid_price NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (paid_price >= 0),
+  added_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX instrument_stock_additions_instrument_idx ON instrument_stock_additions (instrument_id, added_at);
 CREATE INDEX reservations_date_idx ON reservations (scheduled_date, start_time);
 CREATE INDEX reservations_patient_idx ON reservations (patient_id, scheduled_date);
 CREATE INDEX patients_name_idx ON patients (full_name);

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 
@@ -8,7 +8,7 @@ import { Screen } from '../../../components/Screen';
 import { Banner, Button, Chip, Field, PageTitle, confirmAction, font } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
-import { formatMoney, latinRun } from '../../../lib/format';
+import { formatMoney, latinRun, WIDE } from '../../../lib/format';
 import { useI18n } from '../../../lib/i18n';
 import { canDelete } from '../../../lib/permissions';
 import type { Instrument, PickedFile } from '../../../lib/types';
@@ -31,10 +31,54 @@ function dollars(value: number) {
   return latinRun(`$${formatMoney(value).replace(/\u2066|\u2069/g, '')}`);
 }
 
+type ActionIconName = 'add' | 'edit' | 'remove';
+
+function ActionIcon({ name, color, size = 20 }: { name: ActionIconName; color: string; size?: number }) {
+  if (Platform.OS !== 'web') {
+    const mark = name === 'add' ? '+' : name === 'edit' ? '✎' : '🗑';
+    return <Text style={[font.semibold, { color, fontSize: name === 'add' ? size + 2 : size - 3, lineHeight: size + 2 }]}>{mark}</Text>;
+  }
+  const common = {
+    width: size,
+    height: size,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: color,
+    strokeWidth: 2,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+  };
+  if (name === 'add') {
+    return (
+      <svg {...common}>
+        <line x1="12" y1="5" x2="12" y2="19" />
+        <line x1="5" y1="12" x2="19" y2="12" />
+      </svg>
+    );
+  }
+  if (name === 'edit') {
+    return (
+      <svg {...common}>
+        <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+        <path d="m15 5 4 4" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common}>
+      <polyline points="3 6 5 6 21 6" />
+      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+      <line x1="10" y1="11" x2="10" y2="17" />
+      <line x1="14" y1="11" x2="14" y2="17" />
+    </svg>
+  );
+}
+
 export default function EquipmentsScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { width, height } = useWindowDimensions();
+  const wideLayout = width >= WIDE;
   const { t, nameAlign } = useI18n();
   const [category, setCategory] = useState('All');
   const [instruments, setInstruments] = useState<Instrument[]>([]);
@@ -53,6 +97,11 @@ export default function EquipmentsScreen() {
   const [formError, setFormError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [categoryPopup, setCategoryPopup] = useState(false);
+  const [restock, setRestock] = useState<Instrument | null>(null);
+  const [restockQty, setRestockQty] = useState('');
+  const [restockError, setRestockError] = useState<string | null>(null);
+  const [restockBusy, setRestockBusy] = useState(false);
   const remove = user ? canDelete(user.role) : false;
 
   const load = useCallback(async () => {
@@ -179,6 +228,78 @@ export default function EquipmentsScreen() {
     }
   }
 
+  function openRestock(item: Instrument) {
+    setRestock(item);
+    setRestockQty('');
+    setRestockError(null);
+    setMessage(null);
+  }
+
+  function closeRestock() {
+    if (restockBusy) return;
+    setRestock(null);
+    setRestockQty('');
+    setRestockError(null);
+  }
+
+  async function submitRestock() {
+    if (!restock) return;
+    const added = quantityOf(restockQty);
+    if (added == null || added < 1) {
+      setRestockError('Enter a quantity of at least 1.');
+      return;
+    }
+    const item = restock;
+    setRestockBusy(true);
+    setRestockError(null);
+    try {
+      await api.addInstrumentQuantity(item.id, added);
+      setMessage(t('Added {n} to “{name}”.', { n: added, name: item.name }));
+      setRestock(null);
+      setRestockQty('');
+      await load();
+    } catch (reason) {
+      setRestockError(reason instanceof Error ? reason.message : 'Could not add that quantity.');
+    } finally {
+      setRestockBusy(false);
+    }
+  }
+
+  function renderActions(item: Instrument) {
+    const buttonSize = wideLayout ? 'h-10 w-10' : 'h-9 w-9';
+    const iconSize = wideLayout ? 20 : 18;
+    return (
+      <>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('Edit')}
+          onPress={() => router.push({ pathname: '/instruments/[id]', params: { id: String(item.id) } })}
+          className={`${buttonSize} items-center justify-center rounded-full bg-clay`}
+        >
+          <ActionIcon name="edit" color="#ffffff" size={iconSize} />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('Add quantity')}
+          onPress={() => openRestock(item)}
+          className={`${buttonSize} items-center justify-center rounded-full bg-sand`}
+        >
+          <ActionIcon name="add" color="#02376A" size={iconSize} />
+        </Pressable>
+        {remove ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('Remove')}
+            onPress={() => void removeInstrument(item)}
+            className={`${buttonSize} items-center justify-center rounded-full bg-[#fdecec]`}
+          >
+            <ActionIcon name="remove" color="#9b3b36" size={iconSize} />
+          </Pressable>
+        ) : null}
+      </>
+    );
+  }
+
   async function removeInstrument(item: Instrument) {
     const ok = await confirmAction('Remove this equipment?', item.name);
     if (!ok) return;
@@ -196,66 +317,94 @@ export default function EquipmentsScreen() {
         <View className="me-4 flex-1">
           <PageTitle title="Equipments" detail="Each item shows its photo, title, short description, price, and quantity." />
         </View>
-        <Pressable accessibilityRole="button" onPress={beginAdd} className="mt-1 rounded-full bg-clay px-3 py-2">
-          <Text style={font.medium} className="text-sm text-card">
-            {t('Add equipment')}
-          </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('Add equipment')}
+          onPress={beginAdd}
+          className="mt-1 h-11 w-11 items-center justify-center rounded-full bg-clay"
+        >
+          <ActionIcon name="add" color="#ffffff" />
         </Pressable>
       </View>
       {message ? <Banner tone="ok">{message}</Banner> : null}
       {error ? <Banner tone="error">{error}</Banner> : null}
-      <Text style={[font.medium, nameAlign]} className="mb-2 text-xs uppercase tracking-widest text-moss">
-        {t('Category')}
-      </Text>
-      <View className="mb-4 flex-row flex-wrap">
-        <Chip label="All" active={category === 'All'} onPress={() => setCategory('All')} />
-        {categories.map((item) => (
-          <Chip key={item} label={item} active={category === item} onPress={() => setCategory(item)} />
-        ))}
-      </View>
+      {wideLayout ? (
+        <>
+          <Text style={[font.medium, nameAlign]} className="mb-2 text-xs uppercase tracking-widest text-moss">
+            {t('Category')}
+          </Text>
+          <View className="mb-4 flex-row flex-wrap">
+            <Chip label="All" active={category === 'All'} onPress={() => setCategory('All')} />
+            {categories.map((item) => (
+              <Chip key={item} label={item} active={category === item} onPress={() => setCategory(item)} />
+            ))}
+          </View>
+        </>
+      ) : (
+        <View className="mb-4 flex-row items-center justify-between" style={{ flexDirection: 'row', direction: 'ltr' }}>
+          <Text style={font.medium} className="text-xs uppercase tracking-widest text-moss">
+            {t('Category')}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('Categories')}
+            onPress={() => setCategoryPopup(true)}
+            className="rounded-full border border-line bg-card px-3 py-2"
+            style={category !== 'All' ? { backgroundColor: '#02376A', borderColor: '#02376A' } : undefined}
+          >
+            <Text style={[font.medium, { color: category !== 'All' ? '#ffffff' : '#06243F' }]} className="text-sm">
+              {t('Categories')}
+            </Text>
+          </Pressable>
+        </View>
+      )}
       {visible.length === 0 ? (
         <Text style={[font.sans, nameAlign]} className="text-base text-mute">
           {t('No equipment yet.')}
         </Text>
       ) : (
         visible.map((item) => (
-          <View key={item.id} className="mb-3 flex-row items-center rounded-2xl border border-line bg-card p-3">
-            {item.hasImage ? (
-              <InstrumentPhoto id={item.id} size={72} />
-            ) : (
-              <View className="bg-sand" style={{ width: 72, height: 72, borderRadius: 12 }} />
-            )}
-            <View className="ms-3 flex-1">
-              <Text style={[font.semibold, nameAlign]} className="text-lg text-ink" numberOfLines={1}>
-                {item.name}
-              </Text>
-              <Text style={[font.sans, nameAlign]} className="mt-0.5 text-sm leading-5 text-mute" numberOfLines={2}>
-                {item.summary?.trim() || '—'}
-              </Text>
-              <Text style={[font.medium, nameAlign]} className="mt-1 text-sm text-ink">
-                {dollars(item.price)}
-                {'  ·  '}
-                {t('Quantity')} {latinRun(item.quantity)}
-              </Text>
-            </View>
-            <View className="ms-3 items-end">
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => router.push({ pathname: '/instruments/[id]', params: { id: String(item.id) } })}
-                className="rounded-full bg-clay px-3 py-2"
-              >
-                <Text style={font.medium} className="text-sm text-card">
-                  {t('Edit')}
+          <View key={item.id} className="mb-3 rounded-2xl border border-line bg-card p-3">
+            <View className="flex-row items-center">
+              {item.hasImage ? (
+                <InstrumentPhoto id={item.id} size={72} />
+              ) : (
+                <View className="bg-sand" style={{ width: 72, height: 72, borderRadius: 12 }} />
+              )}
+              <View className="ms-3 flex-1">
+                <Text style={[font.semibold, nameAlign]} className="text-lg text-ink" numberOfLines={1}>
+                  {item.name}
                 </Text>
-              </Pressable>
-              {remove ? (
-                <Pressable accessibilityRole="button" onPress={() => void removeInstrument(item)} className="mt-2">
-                  <Text style={font.medium} className="text-xs text-moss">
-                    {t('Remove')}
-                  </Text>
-                </Pressable>
+                <Text style={[font.sans, nameAlign]} className="mt-0.5 text-sm leading-5 text-mute" numberOfLines={2}>
+                  {item.summary?.trim() || '—'}
+                </Text>
+                <Text style={[font.medium, nameAlign]} className="mt-1 text-sm text-ink">
+                  {dollars(item.price)}
+                  {'  ·  '}
+                  {t('Quantity')} {latinRun(item.quantity)}
+                </Text>
+                {item.quantity <= 0 ? (
+                  <View className="mt-1.5 self-start rounded-full bg-[#fdecec] px-2.5 py-1">
+                    <Text style={font.medium} className="text-xs text-[#9b3b36]">
+                      {t('Out of stock')}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+              {wideLayout ? (
+                <View className="ms-3 flex-row items-center" style={{ gap: 8 }}>
+                  {renderActions(item)}
+                </View>
               ) : null}
             </View>
+            {wideLayout ? null : (
+              <View
+                className="mt-3 flex-row items-center"
+                style={{ flexDirection: 'row', direction: 'ltr', justifyContent: 'flex-end', gap: 8 }}
+              >
+                {renderActions(item)}
+              </View>
+            )}
           </View>
         ))
       )}
@@ -340,6 +489,101 @@ export default function EquipmentsScreen() {
                     <Button label="Cancel" tone="ghost" onPress={cancelAdd} />
                   </View>
                 </View>
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
+      {restock ? (
+        <Modal visible transparent animationType="fade" onRequestClose={closeRestock}>
+          <View className="flex-1 items-center justify-center px-4 py-4" style={{ backgroundColor: 'rgba(6, 36, 63, 0.45)' }}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('Close add quantity')} onPress={closeRestock} className="absolute inset-0" />
+            <View className="rounded-2xl border border-line bg-card" style={{ width: Math.min(width - 32, 480), paddingHorizontal: 24, paddingVertical: 20 }}>
+              <Text style={font.display} className="text-2xl text-ink">
+                {t('Add quantity')}
+              </Text>
+              <Text style={[font.semibold, nameAlign]} className="mt-3 text-lg text-ink">
+                {restock.name}
+              </Text>
+              <Text style={[font.sans, nameAlign]} className="mt-0.5 text-sm text-mute">
+                {t('Quantity')} {latinRun(restock.quantity)}
+                {restock.paidPrice != null ? ` · ${t('Each {price}', { price: dollars(restock.paidPrice) })}` : ''}
+              </Text>
+              {restockError ? (
+                <View className="mt-4">
+                  <Banner tone="error">{restockError}</Banner>
+                </View>
+              ) : null}
+              <View className="mt-4">
+                <Field label="Quantity to add" value={restockQty} onChangeText={setRestockQty} keyboardType="number-pad" placeholder="0" />
+              </View>
+              {(() => {
+                const added = quantityOf(restockQty);
+                return added != null && added > 0 && restock.paidPrice != null ? (
+                  <Text style={[font.sans, nameAlign]} className="-mt-1 mb-4 text-sm text-mute">
+                    {t('This adds {total} to expenses.', { total: dollars(added * restock.paidPrice) })}
+                  </Text>
+                ) : null;
+              })()}
+              <View className="flex-row">
+                <View className="me-3 flex-1">
+                  <Button label={restockBusy ? 'Saving…' : 'Add quantity'} disabled={restockBusy} onPress={() => void submitRestock()} />
+                </View>
+                <View className="flex-1">
+                  <Button label="Cancel" tone="ghost" onPress={closeRestock} />
+                </View>
+              </View>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
+      {categoryPopup ? (
+        <Modal visible transparent animationType="fade" onRequestClose={() => setCategoryPopup(false)}>
+          <View className="flex-1 items-center justify-center px-4 py-4" style={{ backgroundColor: 'rgba(6, 36, 63, 0.45)' }}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('Close categories')} onPress={() => setCategoryPopup(false)} className="absolute inset-0" />
+            <View className="rounded-2xl border border-line bg-card" style={{ width: Math.min(width - 32, 480), paddingHorizontal: 20, paddingVertical: 18 }}>
+              <View className="mb-3 flex-row items-center justify-between">
+                <Text style={font.display} className="text-2xl text-ink">
+                  {t('Categories')}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('Close categories')}
+                  onPress={() => setCategoryPopup(false)}
+                  className="h-9 w-9 items-center justify-center rounded-full bg-paper"
+                >
+                  <Text style={[font.medium, { color: '#02376A', fontSize: 22, lineHeight: 24 }]}>×</Text>
+                </Pressable>
+              </View>
+              <ScrollView style={{ maxHeight: 360 }} keyboardShouldPersistTaps="handled">
+                {['All', ...categories].map((item) => {
+                  const active = category === item;
+                  return (
+                    <Pressable
+                      key={item}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      onPress={() => {
+                        setCategory(item);
+                        setCategoryPopup(false);
+                      }}
+                      className="mb-2 flex-row items-center justify-between rounded-xl border px-4 py-3"
+                      style={{
+                        backgroundColor: active ? '#02376A' : '#ffffff',
+                        borderColor: active ? '#02376A' : '#C5D7E4',
+                      }}
+                    >
+                      <Text style={[active ? font.semibold : font.sans, { color: active ? '#ffffff' : '#06243F' }]} className="text-base">
+                        {t(item)}
+                      </Text>
+                      {active ? (
+                        <Text style={[font.semibold, { color: '#ffffff' }]} className="text-base">
+                          ✓
+                        </Text>
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
               </ScrollView>
             </View>
           </View>

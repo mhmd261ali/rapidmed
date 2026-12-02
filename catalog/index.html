@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rapid Med — Equipment Catalog</title>
+    <meta name="description" content="Browse Rapid Med equipment: title, price, and full details for every item." />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#/" aria-label="Rapid Med — Equipment catalog">
+        <img class="brand-logo" src="./logo.png" alt="Rapid Med" />
+      </a>
+    </header>
+
+    <main class="wrap">
+      <!-- List view -->
+      <section id="list-view">
+        <div class="hero">
+          <div class="hero-row">
+            <h1>Equipments</h1>
+            <button id="category-filter" class="filter-button" type="button" aria-haspopup="dialog" aria-controls="category-popup" aria-expanded="false">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+              </svg>
+              <span>Categories</span>
+            </button>
+          </div>
+          <p>Browse the catalog. Select an item to see its complete information.</p>
+        </div>
+
+        <div class="controls" role="search">
+          <label class="search">
+            <span class="visually-hidden">Search equipments</span>
+            <input id="search" type="search" placeholder="Search by title or description…" autocomplete="off" />
+          </label>
+          <label class="select">
+            <span>Sort</span>
+            <select id="sort">
+              <option value="name">Name (A–Z)</option>
+              <option value="price-asc">Price (low to high)</option>
+              <option value="price-desc">Price (high to low)</option>
+            </select>
+          </label>
+          <label class="check">
+            <input id="in-stock" type="checkbox" />
+            <span>In stock only</span>
+          </label>
+        </div>
+
+        <div id="category-chips" class="chips" aria-label="Filter by category"></div>
+
+        <p id="result-count" class="result-count" aria-live="polite"></p>
+        <div id="status" class="status" aria-live="polite">Loading equipments…</div>
+        <div id="grid" class="grid"></div>
+      </section>
+
+      <!-- Detail view -->
+      <section id="detail-view" hidden>
+        <button id="back" class="back" type="button">← Back to catalog</button>
+        <div id="detail-status" class="status" aria-live="polite"></div>
+        <article id="detail" class="detail"></article>
+      </section>
+    </main>
+
+    <footer class="footer">Rapid Med · Equipment catalog</footer>
+
+    <div id="category-popup" class="popup" hidden role="dialog" aria-modal="true" aria-labelledby="category-popup-title">
+      <div class="popup-backdrop" data-close-categories></div>
+      <section class="popup-panel">
+        <div class="popup-head">
+          <h2 id="category-popup-title">Categories</h2>
+          <button id="category-close" class="popup-close" type="button" aria-label="Close categories">&times;</button>
+        </div>
+        <div id="category-options" class="category-options"></div>
+      </section>
+    </div>
+
+    <script src="./config.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>

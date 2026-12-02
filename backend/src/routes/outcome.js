@@ -39,13 +39,16 @@ async function report(month) {
         i.id,
         i.name,
         COALESCE(NULLIF(btrim(i.category), ''), i.therapy_type) AS "therapyType",
-        i.paid_price::float8 AS "paidPrice",
-        i.quantity
-      FROM instruments i
-      WHERE i.paid_price > 0
-        AND i.paid_at >= $1::timestamptz
-        AND i.paid_at < $2::timestamptz
-      ORDER BY i.paid_at DESC, i.name
+        SUM(a.quantity)::int AS quantity,
+        SUM(a.quantity * a.paid_price)::float8 AS amount,
+        (SUM(a.quantity * a.paid_price) / NULLIF(SUM(a.quantity), 0))::float8 AS "paidPrice"
+      FROM instrument_stock_additions a
+      JOIN instruments i ON i.id = a.instrument_id
+      WHERE a.paid_price > 0
+        AND a.added_at >= $1::timestamptz
+        AND a.added_at < $2::timestamptz
+      GROUP BY i.id, i.name, COALESCE(NULLIF(btrim(i.category), ''), i.therapy_type)
+      ORDER BY MAX(a.added_at) DESC, i.name
       `,
       priced,
     ),
@@ -55,14 +58,14 @@ async function report(month) {
     if (category.key === 'equipment') {
       const items = equipment.rows.map((row) => {
         const quantity = Number(row.quantity) || 0;
-        const paidPrice = Number(row.paidPrice) || 0;
+        const paidPrice = Math.round((Number(row.paidPrice) || 0) * 100) / 100;
         return {
           id: row.id,
           label: row.name,
           therapyType: row.therapyType,
           quantity,
           paidPrice,
-          amount: Math.round(paidPrice * quantity * 100) / 100,
+          amount: Math.round((Number(row.amount) || 0) * 100) / 100,
         };
       });
       return {

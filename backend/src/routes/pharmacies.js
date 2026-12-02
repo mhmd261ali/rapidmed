@@ -273,12 +273,15 @@ function readPurchase(body) {
   const items = body.items.map((item) => {
     const name = text(item?.name, 160, 'Item');
     if (!name || name.length < 2) throw fail(400, 'Enter the item name.');
+    const rawId = item?.instrumentId ?? item?.id;
+    const instrumentId = rawId == null || rawId === '' ? null : Number(rawId);
+    if (instrumentId != null && !Number.isInteger(instrumentId)) throw fail(400, 'Choose an equipment.');
     const quantity = readQuantity(item?.quantity);
     const listPrice = money(item?.listPrice != null && item.listPrice !== '' ? item.listPrice : item?.unitPrice, 'Price');
     if (listPrice == null) throw fail(400, 'Enter a price.');
     const discountPercent = readDiscount(item?.discountPercent);
     const unitPrice = chargedPrice(listPrice, discountPercent);
-    return { name, quantity, listPrice, discountPercent, unitPrice };
+    return { name, instrumentId, quantity, listPrice, discountPercent, unitPrice };
   });
   return { boughtOn, items };
 }
@@ -429,14 +432,32 @@ router.post(
       );
       const items = [];
       for (const item of purchase.items) {
+        let instrument = null;
+        if (item.instrumentId != null) {
+          const stock = await client.query('SELECT id, name, quantity FROM instruments WHERE id = $1 FOR UPDATE', [item.instrumentId]);
+          instrument = stock.rows[0] ?? null;
+          if (!instrument) throw fail(400, `Equipment not found: ${item.name}.`);
+        } else {
+          const stock = await client.query('SELECT id, name, quantity FROM instruments WHERE lower(name) = lower($1) ORDER BY id LIMIT 1 FOR UPDATE', [item.name]);
+          instrument = stock.rows[0] ?? null;
+        }
+        if (instrument) {
+          const remaining = Number(instrument.quantity) || 0;
+          if (item.quantity > remaining) {
+            throw fail(400, `Not enough stock for ${instrument.name}: only ${remaining} left.`);
+          }
+        }
         const row = await client.query(
           `
           INSERT INTO pharmacy_order_items (order_id, name, quantity, unit_price, list_price, discount_percent)
           VALUES ($1, $2, $3, $4, $5, $6)
           RETURNING id, name, quantity, unit_price::float8 AS "unitPrice", list_price::float8 AS "listPrice", discount_percent::float8 AS "discountPercent"
           `,
-          [inserted.rows[0].id, item.name, item.quantity, item.unitPrice, item.listPrice, item.discountPercent],
+          [inserted.rows[0].id, instrument ? instrument.name : item.name, item.quantity, item.unitPrice, item.listPrice, item.discountPercent],
         );
+        if (instrument) {
+          await client.query('UPDATE instruments SET quantity = quantity - $2 WHERE id = $1', [instrument.id, item.quantity]);
+        }
         items.push({ ...row.rows[0], lineTotal: lineTotal(item.quantity, item.unitPrice) });
       }
       await client.query('COMMIT');

@@ -8,7 +8,7 @@ import { Banner, Button, DateField, Field, PageTitle, font } from '../../../comp
 import { api } from '../../../lib/api';
 import { latinRun, todayISO, WIDE } from '../../../lib/format';
 import { useI18n } from '../../../lib/i18n';
-import { chargedPrice, chosenItems, dollars, readDiscount, readPrice, readQuantity, usePurchaseDraft, type Draft } from '../../../lib/purchaseDraft';
+import { chargedPrice, chosenItems, dollars, overStockError, readDiscount, readPrice, readQuantity, usePurchaseDraft, type Draft } from '../../../lib/purchaseDraft';
 
 export default function ConfirmPurchaseScreen() {
   const { t, nameAlign } = useI18n();
@@ -59,6 +59,10 @@ export default function ConfirmPurchaseScreen() {
       setError('Enter a quantity of at least 1.');
       return;
     }
+    if (line && quantity > (Number(line.stock) || 0)) {
+      setError(`Not enough stock for ${line.name}: only ${Number(line.stock) || 0} left.`);
+      return;
+    }
     if (price == null) {
       setError('Enter a price.');
       return;
@@ -94,6 +98,7 @@ export default function ConfirmPurchaseScreen() {
       const data = await api.createPharmacyOrder(pharmacy.id, {
         boughtOn,
         items: review.items.map((item) => ({
+          instrumentId: item.id,
           name: item.name,
           quantity: item.quantity,
           listPrice: item.listPrice,
@@ -132,6 +137,7 @@ export default function ConfirmPurchaseScreen() {
         const discount = readDiscount(line.discount);
         const ready = quantity != null && quantity >= 1 && price != null && discount != null;
         const open = editing.includes(line.id);
+        const stockError = overStockError(line);
         return (
           <View key={line.id} className="mb-3 rounded-2xl border border-line bg-card px-4 py-4">
             <View className="mb-3 flex-row items-center">
@@ -140,9 +146,18 @@ export default function ConfirmPurchaseScreen() {
               ) : (
                 <View className="bg-sand" style={{ width: 64, height: 64, borderRadius: 12 }} />
               )}
-              <Text style={[font.semibold, nameAlign]} className="mx-3 flex-1 text-base text-ink">
-                {line.name}
-              </Text>
+              <View className="mx-3 flex-1">
+                <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <Text style={[font.semibold, nameAlign]} className="text-base text-ink">
+                    {line.name}
+                  </Text>
+                  <View className="rounded-full px-2.5 py-1" style={{ marginStart: 8, backgroundColor: line.stock > 0 ? '#E5F4F8' : '#fdecec' }}>
+                    <Text style={[font.medium, { color: line.stock > 0 ? '#02376A' : '#9b3b36' }]} className="text-xs">
+                      {line.stock > 0 ? t('{n} left', { n: line.stock }) : t('Out of stock')}
+                    </Text>
+                  </View>
+                </View>
+              </View>
               <Pressable accessibilityRole="button" onPress={() => toggleEdit(line.id)} className="rounded-full bg-clay px-3 py-2">
                 <Text style={font.medium} className="text-sm text-card">
                   {t(open ? 'Done' : 'Edit')}
@@ -150,17 +165,24 @@ export default function ConfirmPurchaseScreen() {
               </Pressable>
             </View>
             {open ? (
-              <View className={wide ? 'flex-row items-end' : ''}>
-                <View className={wide ? 'me-3' : ''} style={wide ? { width: 120 } : undefined}>
-                  <Field label="Quantity" value={line.quantity} onChangeText={(value) => updateLine(line.id, { quantity: value })} keyboardType="number-pad" />
+              <>
+                <View className={wide ? 'flex-row items-end' : ''}>
+                  <View className={wide ? 'me-3' : ''} style={wide ? { width: 120 } : undefined}>
+                    <Field label="Quantity" value={line.quantity} onChangeText={(value) => updateLine(line.id, { quantity: value })} keyboardType="number-pad" />
+                  </View>
+                  <View className={wide ? 'me-3' : ''} style={wide ? { width: 150 } : undefined}>
+                    <Field label="Price" value={line.price} onChangeText={(value) => updateLine(line.id, { price: value })} keyboardType="decimal-pad" />
+                  </View>
+                  <View style={wide ? { width: 150 } : undefined}>
+                    <Field label="Discount %" value={line.discount} onChangeText={(value) => updateLine(line.id, { discount: value })} keyboardType="decimal-pad" />
+                  </View>
                 </View>
-                <View className={wide ? 'me-3' : ''} style={wide ? { width: 150 } : undefined}>
-                  <Field label="Price" value={line.price} onChangeText={(value) => updateLine(line.id, { price: value })} keyboardType="decimal-pad" />
-                </View>
-                <View style={wide ? { width: 150 } : undefined}>
-                  <Field label="Discount %" value={line.discount} onChangeText={(value) => updateLine(line.id, { discount: value })} keyboardType="decimal-pad" />
-                </View>
-              </View>
+                {stockError ? (
+                  <Text style={[font.medium, { color: '#9b3b36' }]} className="-mt-1 text-sm leading-5">
+                    {stockError}
+                  </Text>
+                ) : null}
+              </>
             ) : ready ? (
               <>
                 <Fact label="Quantity" value={latinRun(quantity)} />
@@ -182,7 +204,7 @@ export default function ConfirmPurchaseScreen() {
           </Text>
         </View>
         <DateField label="Date" value={boughtOn} onChange={setBoughtOn} max={todayISO()} />
-        <Button label={busy ? 'Submitting…' : 'Submit purchase'} disabled={busy || !pharmacy || review.items.length === 0} onPress={() => void submit()} />
+        <Button label={busy ? 'Submitting…' : 'Submit purchase'} disabled={busy || !pharmacy || !!review.error || review.items.length === 0} onPress={() => void submit()} />
       </View>
     </Screen>
   );

@@ -7,6 +7,9 @@ export type Draft = {
   id: number;
   name: string;
   category: string;
+  summary: string;
+  description: string;
+  stock: number;
   quantity: string;
   price: string;
   discount: string;
@@ -77,10 +80,20 @@ export function fromEquipment(item: Instrument): Draft {
     id: item.id,
     name: item.name,
     category: item.category,
+    summary: item.summary ?? '',
+    description: item.description ?? '',
+    stock: Number(item.quantity) || 0,
     quantity: '0',
     price: item.price == null ? '' : String(item.price),
     discount: '0',
   };
+}
+
+export function overStockError(line: Draft) {
+  const quantity = readQuantity(line.quantity);
+  if (quantity == null || quantity === 0) return null;
+  const stock = Number(line.stock) || 0;
+  return quantity > stock ? `Not enough stock for ${line.name}: only ${stock} left.` : null;
 }
 
 export function chosenItems(lines: Draft[]) {
@@ -89,6 +102,8 @@ export function chosenItems(lines: Draft[]) {
     const quantity = readQuantity(line.quantity);
     if (quantity == null) return { error: 'Enter a quantity of at least 1.', items };
     if (quantity === 0) continue;
+    const stockError = overStockError(line);
+    if (stockError) return { error: stockError, items };
     const listPrice = readPrice(line.price);
     if (listPrice == null) return { error: 'Enter a price.', items };
     const discountPercent = readDiscount(line.discount);

@@ -127,16 +127,35 @@ export type DashboardTherapy = {
   outcome: number;
 };
 
+export type DashboardPharmacy = {
+  id: number;
+  name: string;
+  governorate: string;
+  village: string;
+  lastVisit: string | null;
+  visits: number;
+  purchases: number;
+  spent: number;
+};
+
 export type DashboardReport = {
-  totalSessions: number;
+  totalPharmacies: number;
+  totalVisits: number;
+  visitedPharmacies: number;
+  notVisited: number;
+  totalPurchases: number;
   totalIncome: number;
   totalOutcome: number;
-  completed: number;
-  scheduled: number;
-  cancelled: number;
-  therapies: DashboardTherapy[];
-  therapists: DashboardNamedCount[];
-  patients: DashboardNamedCount[];
+  totalEquipment: number;
+  equipmentQuantity: number;
+  pharmacies: DashboardPharmacy[];
+  totalSessions?: number;
+  completed?: number;
+  scheduled?: number;
+  cancelled?: number;
+  therapies?: DashboardTherapy[];
+  therapists?: DashboardNamedCount[];
+  patients?: DashboardNamedCount[];
 };
 
 export type DocumentRow = {

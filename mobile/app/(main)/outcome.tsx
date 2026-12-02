@@ -52,7 +52,7 @@ export default function OutcomeScreen() {
 
   return (
     <Screen>
-      <PageTitle kicker="Admin" title="Expenses" detail="The price paid times the quantity is counted in the month it was saved." />
+      <PageTitle kicker="Admin" title="Expenses" detail="The price paid times the quantity added is counted in the month it was added." />
       {error ? <Banner tone="error">{error}</Banner> : null}
 
       <View className="mb-6 flex-row items-center justify-between">

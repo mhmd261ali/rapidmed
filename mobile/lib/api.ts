@@ -116,7 +116,7 @@ export const api = {
   },
   createPharmacyOrder(
     id: number,
-    body: { boughtOn: string; items: { name: string; quantity: number; unitPrice: number; listPrice?: number; discountPercent?: number }[] },
+    body: { boughtOn: string; items: { instrumentId?: number; name: string; quantity: number; unitPrice: number; listPrice?: number; discountPercent?: number }[] },
   ) {
     return request<{ order: PharmacyOrder }>(`/api/pharmacies/${id}/orders`, { method: 'POST', body: JSON.stringify(body) });
   },
@@ -264,6 +264,12 @@ export const api = {
   },
   deleteInstrument(id: number) {
     return request<{ ok: true }>(`/api/instruments/${id}`, { method: 'DELETE' });
+  },
+  addInstrumentQuantity(id: number, quantity: number) {
+    return request<{ instrument: Instrument }>(`/api/instruments/${id}/add-quantity`, {
+      method: 'POST',
+      body: JSON.stringify({ quantity }),
+    });
   },
   settings() {
     return request<{

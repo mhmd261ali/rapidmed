@@ -38,11 +38,11 @@ const PANEL =
       } as const)
     : { backgroundColor: '#ffffff', borderRadius: 24, borderWidth: 1, borderColor: '#C5D7E4' };
 
-type IconName = 'calendar' | 'close' | 'people' | 'cash' | 'outcome' | 'users' | 'check' | 'progress' | 'clock';
+type IconName = 'calendar' | 'close' | 'people' | 'cash' | 'outcome' | 'users' | 'check' | 'progress' | 'clock' | 'store' | 'cart' | 'box' | 'visit';
 
 function DashIcon({ name, color }: { name: IconName; color: string }) {
   if (Platform.OS !== 'web') {
-    const mark = name === 'calendar' ? '◷' : name === 'close' ? '✕' : name === 'cash' ? '$' : name === 'outcome' ? '↓' : name === 'check' ? '✓' : name === 'clock' ? '◷' : '☺';
+    const mark = name === 'calendar' ? '◷' : name === 'close' ? '✕' : name === 'cash' ? '$' : name === 'outcome' ? '↓' : name === 'check' ? '✓' : name === 'clock' ? '◷' : name === 'store' ? '⌂' : name === 'cart' ? '🛒' : name === 'box' ? '▣' : name === 'visit' ? '◎' : '☺';
     return (
       <Text style={[font.medium, { color, fontSize: 18, lineHeight: 22 }]}>{mark}</Text>
     );
@@ -73,6 +73,42 @@ function DashIcon({ name, color }: { name: IconName; color: string }) {
         <circle cx="12" cy="12" r="9" />
         <line x1="9" y1="9" x2="15" y2="15" />
         <line x1="15" y1="9" x2="9" y2="15" />
+      </svg>
+    );
+  }
+  if (name === 'store') {
+    return (
+      <svg {...common}>
+        <path d="M3 9l1.5-5h15L21 9" />
+        <path d="M4 9v11h16V9" />
+        <path d="M9 20v-6h6v6" />
+        <path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0" />
+      </svg>
+    );
+  }
+  if (name === 'cart') {
+    return (
+      <svg {...common}>
+        <circle cx="9" cy="21" r="1" />
+        <circle cx="20" cy="21" r="1" />
+        <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
+      </svg>
+    );
+  }
+  if (name === 'box') {
+    return (
+      <svg {...common}>
+        <path d="M21 8l-9-5-9 5v8l9 5 9-5V8z" />
+        <path d="M3 8l9 5 9-5" />
+        <path d="M12 13v8" />
+      </svg>
+    );
+  }
+  if (name === 'visit') {
+    return (
+      <svg {...common}>
+        <path d="M12 21s-7-5.5-7-11a7 7 0 0 1 14 0c0 5.5-7 11-7 11z" />
+        <circle cx="12" cy="10" r="2.5" />
       </svg>
     );
   }
@@ -221,50 +257,49 @@ export default function DashboardScreen() {
     }, [load]),
   );
 
-  const totalSessions = report?.totalSessions ?? 0;
-  const completed = report?.completed ?? 0;
-  const scheduled = report?.scheduled ?? 0;
-  const cancelled = report?.cancelled ?? 0;
-  const therapists = report?.therapists ?? [];
-  const patients = report?.patients ?? [];
-  const withVisits = patients.filter((person) => person.sessions > 0).length;
-  const mix = totalSessions ? percent(completed, totalSessions) : 0;
-  const topPatients = patients.slice(0, 8);
+  const totalPharmacies = report?.totalPharmacies ?? 0;
+  const totalVisits = report?.totalVisits ?? 0;
+  const visitedPharmacies = report?.visitedPharmacies ?? 0;
+  const notVisited = report?.notVisited ?? Math.max(totalPharmacies - visitedPharmacies, 0);
+  const totalPurchases = report?.totalPurchases ?? 0;
+  const pharmacies = report?.pharmacies ?? [];
+  const mix = totalPharmacies ? percent(visitedPharmacies, totalPharmacies) : 0;
+  const topPharmacies = pharmacies.slice(0, 8);
 
   const stats = [
     {
-      label: 'Sessions',
-      value: String(totalSessions),
-      hint: t('{n} completed', { n: completed }),
-      hintColor: '#22a06b',
-      tint: '#e7f8ef',
-      icon: 'calendar' as const,
-      iconColor: '#22a06b',
-    },
-    {
-      label: 'Cancelled',
-      value: String(cancelled),
-      hint: t('{n} upcoming', { n: scheduled }),
+      label: 'Pharmacies',
+      value: String(totalPharmacies),
+      hint: t('{n} visited this month', { n: visitedPharmacies }),
       hintColor: '#0296B5',
       tint: '#E5F6FA',
-      icon: 'close' as const,
+      icon: 'store' as const,
       iconColor: '#0296B5',
     },
     {
-      label: 'Patients',
-      value: String(patients.length),
-      hint: t('{n} with visits', { n: withVisits }),
-      hintColor: '#e07a6a',
-      tint: '#eef8ee',
-      icon: 'people' as const,
-      iconColor: '#e07a6a',
+      label: 'Visits',
+      value: String(totalVisits),
+      hint: t('{n} pharmacies visited', { n: visitedPharmacies }),
+      hintColor: '#22a06b',
+      tint: '#e7f8ef',
+      icon: 'visit' as const,
+      iconColor: '#22a06b',
+    },
+    {
+      label: 'Purchases',
+      value: String(totalPurchases),
+      hint: dollars(report?.totalIncome ?? 0),
+      hintColor: '#c4921a',
+      tint: '#fbf6e0',
+      icon: 'cart' as const,
+      iconColor: '#c4921a',
     },
     ...(showIncome
       ? [
           {
             label: 'Income',
             value: dollars(report?.totalIncome ?? 0),
-            hint: 'Recorded payments',
+            hint: 'Pharmacy purchases',
             hintColor: '#c4921a',
             tint: '#fbf6e0',
             icon: 'cash' as const,
@@ -273,7 +308,7 @@ export default function DashboardScreen() {
           {
             label: 'Expenses',
             value: dollars(report?.totalOutcome ?? 0),
-            hint: 'Salaries, rent, services, equipment',
+            hint: 'Equipment expenses',
             hintColor: '#9b3b36',
             tint: '#f8eceb',
             icon: 'outcome' as const,
@@ -282,12 +317,12 @@ export default function DashboardScreen() {
         ]
       : [
           {
-            label: 'Therapists',
-            value: String(therapists.length),
-            hint: 'On the desk',
+            label: 'Equipments',
+            value: String(report?.totalEquipment ?? 0),
+            hint: t('{n} in stock', { n: report?.equipmentQuantity ?? 0 }),
             hintColor: '#02376A',
             tint: '#E7F1F6',
-            icon: 'users' as const,
+            icon: 'box' as const,
             iconColor: '#02376A',
           },
         ]),
@@ -337,20 +372,20 @@ export default function DashboardScreen() {
         <View style={PANEL}>
           <View className="p-5">
             <Text style={font.semibold} className="text-lg text-ink">
-              {t('Session mix')}
+              {t('Pharmacies visited')}
             </Text>
             <Text style={font.display} className="mt-2 text-4xl text-ink">
               {mix}%
             </Text>
             <Text style={font.sans} className="mb-4 text-sm text-mute">
-              {t('completed of booked sessions')}
+              {t('visited this month')}
             </Text>
             <View className="flex-row" style={{ marginHorizontal: -4 }}>
               <View className="flex-1" style={{ paddingHorizontal: 4 }}>
-                <MixChip label="Completed" value={completed} color="#22a06b" icon="check" />
+                <MixChip label="Visited" value={visitedPharmacies} color="#22a06b" icon="check" />
               </View>
               <View className="flex-1" style={{ paddingHorizontal: 4 }}>
-                <MixChip label="Upcoming" value={scheduled} color="#e07a45" icon="clock" />
+                <MixChip label="Not visited yet" value={notVisited} color="#e07a45" icon="clock" />
               </View>
             </View>
           </View>
@@ -361,39 +396,48 @@ export default function DashboardScreen() {
         <View style={PANEL}>
           <View className="flex-row items-center justify-between px-5 pb-2 pt-5">
             <Text style={font.semibold} className="text-lg text-ink">
-              {t('Patients')}
+              {t('Pharmacies')}
             </Text>
-            <Pressable accessibilityRole="button" onPress={() => router.push('/patients')}>
+            <Pressable accessibilityRole="button" onPress={() => router.push('/pharmacies')}>
               <Text style={font.medium} className="text-sm text-moss">
                 {t('View all')}
               </Text>
             </Pressable>
           </View>
-          {topPatients.length === 0 ? (
+          {topPharmacies.length === 0 ? (
             <Text style={font.sans} className="px-5 pb-5 text-sm text-mute">
-              {t('No patients on file.')}
+              {t('No pharmacies yet.')}
             </Text>
           ) : (
-            topPatients.map((person) => {
+            topPharmacies.map((pharmacy) => {
+              const place = [t(pharmacy.governorate), pharmacy.village].filter(Boolean).join(' · ');
+              const detail = [place, pharmacy.visits ? `${pharmacy.visits} ${t(pharmacy.visits === 1 ? 'Visit' : 'Visits')}` : null, pharmacy.spent ? dollars(pharmacy.spent) : null]
+                .filter(Boolean)
+                .join(' · ');
               return (
                 <Pressable
-                  key={person.id}
+                  key={pharmacy.id}
                   accessibilityRole="button"
-                  onPress={() => router.push(`/patients/${person.id}`)}
+                  onPress={() => router.push(`/pharmacies/${pharmacy.id}`)}
                   className="flex-row items-center border-t border-line bg-card px-5 py-3"
                 >
                   <View className="me-3 h-10 w-10 items-center justify-center rounded-full bg-sand">
                     <Text style={font.semibold} className="text-sm text-pine">
-                      {initials(person.fullName ?? 'P')}
+                      {initials(pharmacy.name ?? 'P')}
                     </Text>
                   </View>
                   <View className="me-3 flex-1">
                     <Text style={[font.semibold, nameAlign]} className="text-sm text-ink">
-                      {person.fullName}
+                      {pharmacy.name}
                     </Text>
+                    {detail ? (
+                      <Text style={[font.sans, nameAlign]} className="mt-0.5 text-xs text-mute">
+                        {detail}
+                      </Text>
+                    ) : null}
                   </View>
                   <Text style={[font.semibold, { fontVariant: ['tabular-nums'] }]} className="text-sm text-ink">
-                    {person.sessions}
+                    {pharmacy.visits}
                   </Text>
                 </Pressable>
               );
