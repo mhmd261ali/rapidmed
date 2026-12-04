@@ -1,3 +1,4 @@
+const { randomUUID } = require('node:crypto');
 const fs = require('fs');
 const path = require('path');
 const express = require('express');
@@ -17,7 +18,7 @@ const upload = multer({
     destination: (_req, _file, callback) => callback(null, uploadsDir),
     filename: (_req, file, callback) => {
       const safe = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-80);
-      callback(null, `${Date.now()}-${safe || 'instrument'}`);
+      callback(null, `${randomUUID()}-${safe || 'instrument'}`);
     },
   }),
   limits: { fileSize: 8 * 1024 * 1024 },

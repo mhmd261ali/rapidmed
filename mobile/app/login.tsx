@@ -11,7 +11,7 @@ import { serverUrl } from '../lib/api';
 import { WIDE } from '../lib/format';
 import type { Role } from '../lib/types';
 
-const DEMOS: { role: Role; name: string; email: string; password: string; note: string }[] = [
+const DEMOS: { role: Role; name: string; email: string; password: string; note: string }[] = process.env.EXPO_PUBLIC_ENABLE_DEMO_ACCOUNTS === 'false' ? [] : [
   { role: 'admin', name: 'Amina Farid', email: 'admin@halden.clinic', password: 'admin123', note: 'The admin dashboard' },
 ];
 
@@ -95,9 +95,11 @@ export default function LoginScreen() {
           {busy ? t('Checking…') : t('Enter the desk')}
         </Text>
       </Pressable>
-      <Text style={font.sans} className="mb-3 mt-8 text-xs uppercase tracking-widest text-mute">
-        {t('Demo accounts')}
-      </Text>
+      {DEMOS.length > 0 && (
+        <Text style={font.sans} className="mb-3 mt-8 text-xs uppercase tracking-widest text-mute">
+          {t('Demo accounts')}
+        </Text>
+      )}
       {DEMOS.map((account) => (
         <Pressable
           key={account.email}

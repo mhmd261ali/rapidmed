@@ -9,3 +9,5 @@ mobile/.expo/
 mobile/dist/
 mobile/.env
 *.log
+/.env
+/deploy/k8s/.env

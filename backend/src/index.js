@@ -5,7 +5,8 @@ const cors = require('cors');
 
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 
-const { pool, waitForDb } = require('./db');
+const { pool, waitForDb, initializeProductionDb } = require('./db');
+const { uploadsDir } = require('./paths');
 const { runSetup } = require('./setup');
 const authRoutes = require('./routes/auth');
 const patientRoutes = require('./routes/patients');
@@ -30,6 +31,15 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true });
 });
 
+app.get('/api/ready', async (_req, res) => {
+  try {
+    await pool.query({ text: 'SELECT 1', query_timeout: 1500 });
+    res.json({ ok: true });
+  } catch {
+    res.status(503).json({ ok: false });
+  }
+});
+
 app.use('/api/auth', authRoutes);
 app.use('/api/patients', patientRoutes);
 app.use('/api/reservations', reservationRoutes);
@@ -44,11 +54,12 @@ app.use('/api/settings', settingsRoutes);
 app.use('/api/pharmacies', pharmacyRoutes);
 app.use('/api/catalog', catalogRoutes);
 
-app.use('/api', (_req, res) => {
+function apiNotFound(_req, res) {
   res.status(404).json({ error: 'Not found.' });
-});
+}
 
-app.use((error, _req, res, _next) => {
+function handleError(error, _req, res, next) {
+  if (res.headersSent) return next(error);
   if (error.status) {
     res.status(error.status).json({ error: error.message });
     return;
@@ -59,14 +70,51 @@ app.use((error, _req, res, _next) => {
   }
   console.error(error);
   res.status(500).json({ error: 'Something went wrong on the server.' });
-});
+}
+
+app.use('/api', apiNotFound);
+
+if (process.env.DASHBOARD_DIR) {
+  const dashboardDir = path.resolve(process.env.DASHBOARD_DIR);
+  const index = path.join(dashboardDir, 'index.html');
+  fs.accessSync(index, fs.constants.R_OK);
+  app.use(express.static(dashboardDir, { index: false }));
+  app.get('*', (req, res, next) => {
+    if (path.extname(req.path) || !req.accepts('html')) return next();
+    res.sendFile(index);
+  });
+}
+
+app.use(handleError);
+
+function listenForCatalog(directory) {
+  const catalogDir = path.resolve(directory);
+  fs.accessSync(path.join(catalogDir, 'index.html'), fs.constants.R_OK);
+  const catalog = express();
+  catalog.disable('x-powered-by');
+  catalog.use('/api/catalog', catalogRoutes);
+  catalog.use('/api', apiNotFound);
+  catalog.use(express.static(catalogDir));
+  catalog.use(handleError);
+  const port = Number(process.env.CATALOG_PORT || 4001);
+  return catalog.listen(port, () => console.log(`RapidMed catalog listening on port ${port}`));
+}
 
 async function main() {
+  const production = process.env.NODE_ENV === 'production';
+  if (production && (!process.env.DATABASE_URL || (process.env.JWT_SECRET?.length || 0) < 32)) {
+    throw new Error('Production requires DATABASE_URL and a JWT_SECRET of at least 32 characters.');
+  }
+  await fs.promises.access(uploadsDir, fs.constants.W_OK);
   await waitForDb();
-  const ready = await pool.query(`SELECT to_regclass('public.users') AS name`);
-  if (!ready.rows[0].name) {
-    console.log('First start: creating the clinic database and demo desk.');
-    await runSetup();
+  if (production) {
+    await initializeProductionDb();
+  } else {
+    const ready = await pool.query(`SELECT to_regclass('public.users') AS name`);
+    if (!ready.rows[0].name) {
+      console.log('First start: creating the clinic database and demo desk.');
+      await runSetup();
+    }
   }
   await pool.query(`
     CREATE TABLE IF NOT EXISTS instruments (
@@ -96,28 +144,20 @@ async function main() {
   await pool.query('ALTER TABLE instruments ADD COLUMN IF NOT EXISTS paid_price NUMERIC(12, 2) NOT NULL DEFAULT 0');
   await pool.query('ALTER TABLE instruments ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ');
   await pool.query("UPDATE instruments SET summary = used_for WHERE summary = '' AND used_for <> ''");
-  const therapyEquipment = ['Occupational therapy', 'Speech therapy', 'Physiotherapy'];
-  const doomed = await pool.query(
-    `
-    SELECT stored_name
-    FROM instruments
-    WHERE COALESCE(NULLIF(btrim(category), ''), therapy_type) = ANY($1::text[])
-    `,
-    [therapyEquipment],
-  );
-  const uploadsDir = path.join(__dirname, '..', 'uploads');
-  for (const row of doomed.rows) {
-    if (!row.stored_name) continue;
-    const full = path.resolve(uploadsDir, path.basename(row.stored_name));
-    if (full.startsWith(path.resolve(uploadsDir)) && fs.existsSync(full)) fs.unlinkSync(full);
+  if (!production) {
+    const therapyEquipment = ['Occupational therapy', 'Speech therapy', 'Physiotherapy'];
+    const removed = await pool.query(
+      `DELETE FROM instruments
+       WHERE COALESCE(NULLIF(btrim(category), ''), therapy_type) = ANY($1::text[])
+       RETURNING stored_name`,
+      [therapyEquipment],
+    );
+    for (const row of removed.rows) {
+      if (!row.stored_name) continue;
+      const full = path.join(uploadsDir, path.basename(row.stored_name));
+      if (fs.existsSync(full)) fs.unlinkSync(full);
+    }
   }
-  await pool.query(
-    `
-    DELETE FROM instruments
-    WHERE COALESCE(NULLIF(btrim(category), ''), therapy_type) = ANY($1::text[])
-    `,
-    [therapyEquipment],
-  );
   await pool.query(`
     CREATE TABLE IF NOT EXISTS outcome_payments (
       id SERIAL PRIMARY KEY,
@@ -177,7 +217,7 @@ async function main() {
   }
   await pool.query(`ALTER TABLE clinic_settings ADD COLUMN IF NOT EXISTS reminder_mode TEXT NOT NULL DEFAULT 'before'`);
   await pool.query(`ALTER TABLE clinic_settings ADD COLUMN IF NOT EXISTS reminder_time TIME NOT NULL DEFAULT '18:00'`);
-  await pool.query('DELETE FROM documents WHERE stored_name IS NULL OR file_name IS NULL');
+  if (!production) await pool.query('DELETE FROM documents WHERE stored_name IS NULL OR file_name IS NULL');
   await pool.query(`
     CREATE TABLE IF NOT EXISTS instrument_stock_additions (
       id SERIAL PRIMARY KEY,
@@ -200,9 +240,16 @@ async function main() {
   await pharmacyRoutes.ensurePharmacies();
   await documentRoutes.ensureDocuments();
   const port = Number(process.env.PORT || 4000);
-  app.listen(port, () => {
-    console.log(`DoubleA API listening on http://localhost:${port}`);
-  });
+  const servers = [app.listen(port, () => console.log(`RapidMed dashboard and API listening on port ${port}`))];
+  if (process.env.CATALOG_DIR) servers.push(listenForCatalog(process.env.CATALOG_DIR));
+
+  async function shutdown() {
+    await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))));
+    await pool.end();
+  }
+
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
 }
 
 if (require.main === module) {

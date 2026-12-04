@@ -1,0 +1,103 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rapidmed
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: rapidmed
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: rapidmed
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: doublea-registry
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: rapidmed
+          image: rapidmed:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: dashboard
+              containerPort: 4000
+            - name: catalog
+              containerPort: 4001
+          envFrom:
+            - secretRef:
+                name: rapidmed-runtime
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: dashboard
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet:
+              path: /api/ready
+              port: dashboard
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: dashboard
+            periodSeconds: 10
+          volumeMounts:
+            - name: temporary-files
+              mountPath: /tmp
+            - name: uploads
+              mountPath: /data/uploads
+            - name: postgres-ca
+              mountPath: /etc/rapidmed/postgres
+              readOnly: true
+      volumes:
+        - name: temporary-files
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: uploads
+          persistentVolumeClaim:
+            claimName: rapidmed-uploads
+        - name: postgres-ca
+          secret:
+            secretName: rapidmed-postgres-ca
+            optional: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rapidmed
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: rapidmed
+  ports:
+    - name: dashboard
+      port: 4000
+      targetPort: dashboard
+    - name: catalog
+      port: 4001
+      targetPort: catalog

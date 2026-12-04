@@ -84,11 +84,15 @@ async function connectWithRetry() {
 }
 
 async function runSetup() {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Demo setup is disabled in production.');
+  }
   const client = await connectWithRetry();
-  fs.mkdirSync(uploadsDir, { recursive: true });
-  const schema = fs.readFileSync(path.join(__dirname, '..', 'schema.sql'), 'utf8');
   try {
+    fs.mkdirSync(uploadsDir, { recursive: true });
+    const schema = fs.readFileSync(path.join(__dirname, '..', 'schema.sql'), 'utf8');
     await client.query('BEGIN');
+    await client.query('DROP TABLE IF EXISTS outcome_payments, instrument_stock_additions, instruments, documents, reservations, patients, therapies, users');
     await client.query(schema);
 
     const passwordFor = {

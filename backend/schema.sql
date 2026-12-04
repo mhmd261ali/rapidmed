@@ -1,5 +1,3 @@
-DROP TABLE IF EXISTS outcome_payments, instrument_stock_additions, instruments, documents, reservations, patients, therapies, users;
-
 CREATE TABLE users (
   id SERIAL PRIMARY KEY,
   name TEXT NOT NULL,

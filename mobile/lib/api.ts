@@ -7,8 +7,9 @@ import type { DashboardReport, Doctor, DocumentRow, IncomeMonth, Instrument, Ins
 const TOKEN_KEY = 'halden.token';
 
 export function serverUrl() {
-  const configured = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
-  if (configured) return configured;
+  const configured = process.env.EXPO_PUBLIC_API_URL;
+  if (Platform.OS === 'web' && configured === '/') return window.location.origin;
+  if (configured && configured !== '/') return configured.replace(/\/$/, '');
   if (Platform.OS === 'web') return 'http://127.0.0.1:4000';
   const host = Constants.expoConfig?.hostUri?.split(':')[0];
   return host ? `http://${host}:4000` : 'http://localhost:4000';
