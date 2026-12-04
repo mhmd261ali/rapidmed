@@ -3,6 +3,7 @@ kind: Kustomization
 namespace: aa-rapidmed-ota
 resources:
   - app.yaml
+  - service.yaml
   - uploads.yaml
   - ingress.yaml
 images:

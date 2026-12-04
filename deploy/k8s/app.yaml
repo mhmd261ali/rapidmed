@@ -2,6 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: rapidmed
+  namespace: aa-rapidmed-ota
 spec:
   replicas: 1
   strategy:
@@ -85,19 +86,3 @@ spec:
           secret:
             secretName: rapidmed-postgres-ca
             optional: true
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: rapidmed
-spec:
-  type: ClusterIP
-  selector:
-    app.kubernetes.io/name: rapidmed
-  ports:
-    - name: dashboard
-      port: 4000
-      targetPort: dashboard
-    - name: catalog
-      port: 4001
-      targetPort: catalog

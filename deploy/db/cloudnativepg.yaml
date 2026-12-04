@@ -1,0 +1,41 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: rapidmed-db-auth
+  namespace: aa-postgres18-ota
+  labels:
+    cnpg.io/reload: "true"
+type: kubernetes.io/basic-auth
+stringData:
+  username: rapidmed_app
+  # Fill with a new RapidMed database password before applying.
+  password: ""
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: rapidmed-role
+  namespace: aa-postgres18-ota
+spec:
+  cluster:
+    name: doublea-postgres18-ota
+  name: rapidmed_app
+  login: true
+  superuser: false
+  createdb: false
+  createrole: false
+  passwordSecret:
+    name: rapidmed-db-auth
+  databaseRoleReclaimPolicy: retain
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: rapidmed-ota-db
+  namespace: aa-postgres18-ota
+spec:
+  cluster:
+    name: doublea-postgres18-ota
+  name: rapidmed-ota-db
+  owner: rapidmed_app
+  databaseReclaimPolicy: retain

@@ -2,6 +2,7 @@ apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
   name: rapidmed-redirect-https
+  namespace: aa-rapidmed-ota
 spec:
   redirectScheme:
     scheme: https
@@ -11,6 +12,7 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: rapidmed-https
+  namespace: aa-rapidmed-ota
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
@@ -19,13 +21,13 @@ spec:
   ingressClassName: traefik
   tls:
     - hosts:
-        - admin.rapidmed.example.com
+        - rapidmed-dashboard.doubleas.nl
       secretName: rapidmed-dashboard-tls
     - hosts:
-        - catalog.rapidmed.example.com
+        - rapidmed.doubleas.nl
       secretName: rapidmed-catalog-tls
   rules:
-    - host: admin.rapidmed.example.com
+    - host: rapidmed-dashboard.doubleas.nl
       http:
         paths:
           - path: /
@@ -35,7 +37,7 @@ spec:
                 name: rapidmed
                 port:
                   name: dashboard
-    - host: catalog.rapidmed.example.com
+    - host: rapidmed.doubleas.nl
       http:
         paths:
           - path: /
@@ -50,13 +52,14 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: rapidmed-http
+  namespace: aa-rapidmed-ota
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: web
     traefik.ingress.kubernetes.io/router.middlewares: aa-rapidmed-ota-rapidmed-redirect-https@kubernetescrd
 spec:
   ingressClassName: traefik
   rules:
-    - host: admin.rapidmed.example.com
+    - host: rapidmed-dashboard.doubleas.nl
       http:
         paths:
           - path: /
@@ -66,7 +69,7 @@ spec:
                 name: rapidmed
                 port:
                   name: dashboard
-    - host: catalog.rapidmed.example.com
+    - host: rapidmed.doubleas.nl
       http:
         paths:
           - path: /

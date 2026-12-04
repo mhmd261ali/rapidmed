@@ -5,6 +5,8 @@
 !backend/schema.sql
 !backend/src/
 !backend/src/**
+!docker/
+!docker/dashboard.nginx.conf
 !mobile/
 !mobile/**
 mobile/**/.env*
