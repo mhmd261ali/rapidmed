@@ -8,6 +8,7 @@ import { Screen } from '../../../components/Screen';
 import { Banner, Button, Chip, Field, PageTitle, confirmAction, font } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
+import { downloadCsv } from '../../../lib/files';
 import { formatMoney, latinRun, WIDE } from '../../../lib/format';
 import { useI18n } from '../../../lib/i18n';
 import { canDelete } from '../../../lib/permissions';
@@ -97,6 +98,7 @@ export default function EquipmentsScreen() {
   const [formError, setFormError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [categoryPopup, setCategoryPopup] = useState(false);
   const [restock, setRestock] = useState<Instrument | null>(null);
   const [restockQty, setRestockQty] = useState('');
@@ -142,6 +144,19 @@ export default function EquipmentsScreen() {
     setCategoryOpen(false);
     setImage(null);
     setFormError(null);
+  }
+
+  async function exportCsv() {
+    setExporting(true);
+    setError(null);
+    try {
+      await downloadCsv('/api/instruments/export', 'equipments.csv');
+      setMessage(t('Exported equipments.csv.'));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not export the CSV.');
+    } finally {
+      setExporting(false);
+    }
   }
 
   function beginAdd() {
@@ -317,14 +332,28 @@ export default function EquipmentsScreen() {
         <View className="me-4 flex-1">
           <PageTitle title="Equipments" detail="Each item shows its photo, title, short description, price, and quantity." />
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('Add equipment')}
-          onPress={beginAdd}
-          className="mt-1 h-11 w-11 items-center justify-center rounded-full bg-clay"
-        >
-          <ActionIcon name="add" color="#ffffff" />
-        </Pressable>
+        <View className="flex-row items-center" style={{ gap: 8, direction: 'ltr' }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('Export CSV')}
+            disabled={exporting}
+            onPress={() => void exportCsv()}
+            className="mt-1 rounded-full border border-line bg-card px-3 py-2"
+            style={{ opacity: exporting ? 0.5 : 1 }}
+          >
+            <Text style={font.medium} className="text-sm text-pine">
+              {t(exporting ? 'Exporting…' : 'Export CSV')}
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('Add equipment')}
+            onPress={beginAdd}
+            className="mt-1 h-11 w-11 items-center justify-center rounded-full bg-clay"
+          >
+            <ActionIcon name="add" color="#ffffff" />
+          </Pressable>
+        </View>
       </View>
       {message ? <Banner tone="ok">{message}</Banner> : null}
       {error ? <Banner tone="error">{error}</Banner> : null}

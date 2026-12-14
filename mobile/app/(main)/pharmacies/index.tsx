@@ -5,6 +5,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { Screen } from '../../../components/Screen';
 import { Banner, Button, Chip, DateField, Field, PageTitle, font } from '../../../components/ui';
 import { api } from '../../../lib/api';
+import { downloadCsv } from '../../../lib/files';
 import { formatLong, todayISO, WIDE } from '../../../lib/format';
 import { plural, useI18n } from '../../../lib/i18n';
 import type { Pharmacy } from '../../../lib/types';
@@ -43,6 +44,7 @@ export default function PharmaciesScreen() {
   const [lastVisit, setLastVisit] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
@@ -76,6 +78,19 @@ export default function PharmaciesScreen() {
     resetForm();
     setMessage(null);
     setAdding(true);
+  }
+
+  async function exportCsv() {
+    setExporting(true);
+    setError(null);
+    try {
+      await downloadCsv('/api/pharmacies/export', 'pharmacies.csv');
+      setMessage(t('Exported pharmacies.csv.'));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not export the CSV.');
+    } finally {
+      setExporting(false);
+    }
   }
 
   function closePopup() {
@@ -199,8 +214,19 @@ export default function PharmaciesScreen() {
             detail={plural(pharmacies.length, '1 pharmacy', '{n} pharmacies')}
           />
         </View>
-        <View className="flex-row">
-          <Pressable accessibilityRole="button" onPress={() => router.push('/purchase')} className="me-2 mt-1 rounded-full bg-clay px-3 py-2">
+        <View className="flex-row flex-wrap" style={{ gap: 8, direction: 'ltr', justifyContent: 'flex-end' }}>
+          <Pressable
+            accessibilityRole="button"
+            disabled={exporting}
+            onPress={() => void exportCsv()}
+            className="mt-1 rounded-full border border-line bg-card px-3 py-2"
+            style={{ opacity: exporting ? 0.5 : 1 }}
+          >
+            <Text style={font.medium} className="text-sm text-pine">
+              {t(exporting ? 'Exporting…' : 'Export CSV')}
+            </Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={() => router.push('/purchase')} className="mt-1 rounded-full bg-clay px-3 py-2">
             <Text style={font.medium} className="text-sm text-card">
               {t('Record purchase')}
             </Text>

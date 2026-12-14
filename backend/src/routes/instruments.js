@@ -7,6 +7,7 @@ const multer = require('multer');
 const { pool } = require('../db');
 const { requireAuth, requireRole } = require('../auth');
 const { asyncHandler, fail, money, text, wholeNumber } = require('../http');
+const { sendCsv } = require('../csv');
 const { uploadsDir } = require('../paths');
 
 const IMAGES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
@@ -116,6 +117,36 @@ async function canonicalCategory(value) {
   const categories = await recordedCategories();
   return categories.find((item) => item.toLowerCase() === entered.toLowerCase()) || entered;
 }
+
+router.get(
+  '/export',
+  asyncHandler(async (_req, res) => {
+    const { rows } = await pool.query(`
+      ${instrumentSelect}
+      ORDER BY category, i.name
+    `);
+    sendCsv(
+      res,
+      'equipments.csv',
+      ['id', 'name', 'summary', 'description', 'category', 'price', 'paidPrice', 'quantity', 'hasImage', 'createdAt'],
+      rows.map((row) => {
+        const item = publicInstrument(row);
+        return {
+          id: item.id,
+          name: item.name,
+          summary: item.summary || '',
+          description: item.description || '',
+          category: item.category || '',
+          price: item.price,
+          paidPrice: item.paidPrice,
+          quantity: item.quantity,
+          hasImage: item.hasImage ? 'yes' : 'no',
+          createdAt: item.createdAt ? new Date(item.createdAt).toISOString() : '',
+        };
+      }),
+    );
+  }),
+);
 
 router.get(
   '/',

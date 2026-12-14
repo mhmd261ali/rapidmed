@@ -308,7 +308,7 @@ export default function DashboardScreen() {
           {
             label: 'Expenses',
             value: dollars(report?.totalOutcome ?? 0),
-            hint: 'Equipment expenses',
+            hint: 'Salaries, rent, services, equipment',
             hintColor: '#9b3b36',
             tint: '#f8eceb',
             icon: 'outcome' as const,

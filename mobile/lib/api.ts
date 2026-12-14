@@ -105,6 +105,9 @@ export const api = {
   updatePharmacy(id: number, body: PharmacyInput) {
     return request<{ pharmacy: Pharmacy }>(`/api/pharmacies/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
   },
+  deletePharmacy(id: number) {
+    return request<{ ok: true; pharmacy: { id: number; name: string } }>(`/api/pharmacies/${id}`, { method: 'DELETE' });
+  },
   pharmacy(id: number) {
     return request<{ pharmacy: Pharmacy; orders: PharmacyOrder[]; totalSpent: number }>(`/api/pharmacies/${id}`);
   },
@@ -120,6 +123,42 @@ export const api = {
     body: { boughtOn: string; items: { instrumentId?: number; name: string; quantity: number; unitPrice: number; listPrice?: number; discountPercent?: number }[] },
   ) {
     return request<{ order: PharmacyOrder }>(`/api/pharmacies/${id}/orders`, { method: 'POST', body: JSON.stringify(body) });
+  },
+  preparedPharmacyOrders() {
+    return request<{ orders: PharmacyOrder[] }>('/api/pharmacies/orders/prepared');
+  },
+  deliveredPharmacyOrders() {
+    return request<{ orders: PharmacyOrder[] }>('/api/pharmacies/orders/delivered');
+  },
+  /** @deprecated use preparedPharmacyOrders */
+  pendingPharmacyOrders() {
+    return this.preparedPharmacyOrders();
+  },
+  /** @deprecated use deliveredPharmacyOrders */
+  paidPharmacyOrders() {
+    return this.deliveredPharmacyOrders();
+  },
+  pharmacyOrders(from: string, to: string) {
+    const params = new URLSearchParams({ from, to });
+    return request<{ orders: PharmacyOrder[] }>(`/api/pharmacies/orders?${params.toString()}`);
+  },
+  approvePharmacyOrder(id: number) {
+    return request<{ order: PharmacyOrder }>(`/api/pharmacies/orders/${id}/approve`, { method: 'POST', body: '{}' });
+  },
+  finishPharmacyOrder(id: number, body: { paidOn?: string } = {}) {
+    return request<{ order: PharmacyOrder }>(`/api/pharmacies/orders/${id}/finish`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  },
+  addPharmacyOrderPayment(id: number, body: { amount: number; paidOn: string; note?: string | null }) {
+    return request<{ order: PharmacyOrder }>(`/api/pharmacies/orders/${id}/payments`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  },
+  cancelPharmacyOrder(id: number) {
+    return request<{ order: PharmacyOrder }>(`/api/pharmacies/orders/${id}/cancel`, { method: 'POST', body: '{}' });
   },
   patients(q: string, today: string) {
     const params = new URLSearchParams({ today });

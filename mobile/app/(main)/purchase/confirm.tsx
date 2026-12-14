@@ -106,9 +106,9 @@ export default function ConfirmPurchaseScreen() {
           unitPrice: item.unitPrice,
         })),
       });
-      setMessage(t('Recorded {total} for {name}.', { total: dollars(data.order.total), name: pharmacy.name }));
+      setMessage(t('Prepared {total} for {name}.', { total: dollars(data.order.total), name: pharmacy.name }));
       resetLines();
-      router.replace('/purchase');
+      router.replace('/prepared');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not save the purchase.');
     } finally {

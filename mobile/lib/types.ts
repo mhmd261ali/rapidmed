@@ -229,8 +229,11 @@ export type Pharmacy = {
   lastVisit: string | null;
 };
 
+export type PharmacyOrderStatus = 'prepared' | 'delivered' | 'paid' | 'cancelled';
+
 export type PharmacyOrderItem = {
   id: number;
+  instrumentId?: number | null;
   name: string;
   quantity: number;
   unitPrice: number;
@@ -247,11 +250,24 @@ export type PharmacyVisit = {
   visitTime: string;
 };
 
+export type PharmacyOrderPayment = {
+  id: number;
+  amount: number;
+  paidOn: string;
+  note?: string | null;
+};
+
 export type PharmacyOrder = {
   id: number;
+  pharmacyId?: number;
+  pharmacyName?: string;
   boughtOn: string;
+  status: PharmacyOrderStatus;
   items: PharmacyOrderItem[];
   total: number;
+  payments?: PharmacyOrderPayment[];
+  amountPaid?: number;
+  amountDue?: number;
 };
 
 export type PickedFile = {

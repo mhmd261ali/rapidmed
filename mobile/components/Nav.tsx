@@ -2,6 +2,7 @@ import { Platform, Pressable, Text, View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
 
 import { LanguageSwitch, useI18n } from '../lib/i18n';
+import { usePurchaseCounts } from '../lib/purchaseCounts';
 import type { User } from '../lib/types';
 import { BrandLogo } from './BrandLogo';
 import { font } from './ui';
@@ -11,6 +12,9 @@ const ITEMS = [
   { href: '/calendar', label: 'Month', icon: 'month' },
   { href: '/pharmacies', label: 'Pharmacies', icon: 'pharmacies' },
   { href: '/purchase', label: 'Purchase', icon: 'purchase' },
+  { href: '/prepared', label: 'Prepared purchases', icon: 'prepared' },
+  { href: '/delivered', label: 'Delivered purchases', icon: 'delivered' },
+  { href: '/purchases', label: 'All purchases', icon: 'purchases' },
   { href: '/documents', label: 'Documents', icon: 'documents' },
   { href: '/instruments', label: 'Equipments', icon: 'instruments' },
   { href: '/income', label: 'Income', icon: 'income' },
@@ -27,6 +31,7 @@ export function SideNav({ user, insetTop, insetBottom, onSignOut, onNavigate, br
   const pathname = usePathname();
   const router = useRouter();
   const { t, rtl } = useI18n();
+  const { preparedCount, deliveredCount } = usePurchaseCounts();
   const items = ITEMS;
 
   return (
@@ -42,10 +47,13 @@ export function SideNav({ user, insetTop, insetBottom, onSignOut, onNavigate, br
         ) : null}
         {items.map((item) => {
           const active = isActive(pathname, item.href);
+          const badgeCount = item.href === '/prepared' ? preparedCount : item.href === '/delivered' ? deliveredCount : 0;
+          const showBadge = badgeCount > 0;
           return (
             <Pressable
               key={item.href}
               accessibilityRole="button"
+              accessibilityLabel={showBadge ? `${t(item.label)}, ${badgeCount}` : t(item.label)}
               onPress={() => {
                 router.push(item.href);
                 onNavigate?.();
@@ -55,9 +63,14 @@ export function SideNav({ user, insetTop, insetBottom, onSignOut, onNavigate, br
               <View className="me-3 h-5 w-5 items-center justify-center">
                 <NavIcon name={item.icon} color={active ? '#ffffff' : '#D7F3FA'} />
               </View>
-              <Text style={font.medium} className={`text-base ${active ? 'text-card' : 'text-sand'}`}>
+              <Text style={[font.medium, { flexShrink: 1 }]} className={`text-base ${active ? 'text-card' : 'text-sand'}`} numberOfLines={1}>
                 {t(item.label)}
               </Text>
+              {showBadge ? (
+                <View className="ms-2 items-center justify-center rounded-full px-1.5 py-0.5" style={{ backgroundColor: '#03B6D4', minWidth: 22 }}>
+                  <Text style={[font.semibold, { color: '#ffffff', fontSize: 11, lineHeight: 14 }]}>{badgeCount > 99 ? '99+' : badgeCount}</Text>
+                </View>
+              ) : null}
             </Pressable>
           );
         })}
@@ -154,15 +167,21 @@ function NavIcon({ name, color }: { name: NavIconName; color: string }) {
             ? '+'
             : name === 'purchase'
               ? '🛒'
-              : name === 'documents'
-              ? '▤'
-              : name === 'instruments'
-                ? '⚒'
-                : name === 'income'
-                  ? '$'
-                  : name === 'outcome'
-                    ? '↓'
-                    : '◉';
+              : name === 'prepared'
+                ? '◷'
+                : name === 'delivered'
+                  ? '⇢'
+                  : name === 'purchases'
+                    ? '▦'
+                    : name === 'documents'
+                      ? '▤'
+                      : name === 'instruments'
+                        ? '⚒'
+                        : name === 'income'
+                          ? '$'
+                          : name === 'outcome'
+                            ? '↓'
+                            : '◉';
     return <Text style={[font.medium, { color, fontSize: 14, lineHeight: 18 }]}>{mark}</Text>;
   }
 
@@ -215,6 +234,37 @@ function NavIcon({ name, color }: { name: NavIconName; color: string }) {
       </svg>
     );
   }
+  if (name === 'prepared') {
+    return (
+      <svg {...common}>
+        <circle cx="12" cy="12" r="9" />
+        <polyline points="12 7 12 12 15 14" />
+      </svg>
+    );
+  }
+  if (name === 'delivered') {
+    return (
+      <svg {...common}>
+        <rect x="1" y="3" width="15" height="13" rx="2" />
+        <path d="M16 8h4l3 3v5h-7V8z" />
+        <circle cx="5.5" cy="18.5" r="2.5" />
+        <circle cx="18.5" cy="18.5" r="2.5" />
+      </svg>
+    );
+  }
+  if (name === 'purchases') {
+    return (
+      <svg {...common}>
+        <rect x="3" y="4" width="18" height="18" rx="2" />
+        <line x1="16" y1="2" x2="16" y2="6" />
+        <line x1="8" y1="2" x2="8" y2="6" />
+        <line x1="3" y1="10" x2="21" y2="10" />
+        <line x1="8" y1="14" x2="8" y2="14.01" />
+        <line x1="12" y1="14" x2="12" y2="14.01" />
+        <line x1="16" y1="14" x2="16" y2="14.01" />
+      </svg>
+    );
+  }
   if (name === 'documents') {
     return (
       <svg {...common}>
@@ -261,15 +311,31 @@ export function BottomNav({ inset }: { inset: number }) {
   const pathname = usePathname();
   const router = useRouter();
   const { t } = useI18n();
+  const { preparedCount, deliveredCount } = usePurchaseCounts();
   return (
     <View style={{ paddingBottom: Math.max(inset, 8) }} className="flex-row border-t border-line bg-card px-1 pt-2">
       {ITEMS.map((item) => {
         const active = isActive(pathname, item.href);
+        const badgeCount = item.href === '/prepared' ? preparedCount : item.href === '/delivered' ? deliveredCount : 0;
+        const showBadge = badgeCount > 0;
         return (
-          <Pressable key={item.href} accessibilityRole="button" onPress={() => router.push(item.href)} className="flex-1 items-center py-2">
-            <Text style={font.medium} className={`text-xs ${active ? 'text-moss' : 'text-mute'}`}>
-              {t(item.label)}
-            </Text>
+          <Pressable
+            key={item.href}
+            accessibilityRole="button"
+            accessibilityLabel={showBadge ? `${t(item.label)}, ${badgeCount}` : t(item.label)}
+            onPress={() => router.push(item.href)}
+            className="flex-1 items-center py-2"
+          >
+            <View className="flex-row items-center">
+              <Text style={font.medium} className={`text-xs ${active ? 'text-moss' : 'text-mute'}`}>
+                {t(item.label)}
+              </Text>
+              {showBadge ? (
+                <View className="ms-1 items-center justify-center rounded-full px-1" style={{ backgroundColor: '#03B6D4', minWidth: 18 }}>
+                  <Text style={[font.semibold, { color: '#ffffff', fontSize: 10, lineHeight: 13 }]}>{badgeCount > 99 ? '99+' : badgeCount}</Text>
+                </View>
+              ) : null}
+            </View>
           </Pressable>
         );
       })}

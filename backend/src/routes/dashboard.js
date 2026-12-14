@@ -37,7 +37,7 @@ router.get(
     const range = [from, to];
     const priced = monthInstants(month);
 
-    const [pharmacyResult, visitResult, purchaseResult, expenseResult, equipmentResult] = await Promise.all([
+    const [pharmacyResult, visitResult, purchaseResult, expenseResult, paymentResult, equipmentResult] = await Promise.all([
       pool.query(
         `
         SELECT
@@ -57,6 +57,7 @@ router.get(
             SELECT COUNT(*)::int
             FROM pharmacy_orders o
             WHERE o.pharmacy_id = p.id
+              AND o.status = 'paid'
               AND o.bought_on >= $1::date
               AND o.bought_on <= $2::date
           ) AS purchases,
@@ -65,6 +66,7 @@ router.get(
             FROM pharmacy_orders o
             JOIN pharmacy_order_items i ON i.order_id = o.id
             WHERE o.pharmacy_id = p.id
+              AND o.status = 'paid'
               AND o.bought_on >= $1::date
               AND o.bought_on <= $2::date
           ) AS spent
@@ -91,7 +93,8 @@ router.get(
           COALESCE(SUM(i.quantity * i.unit_price), 0)::float8 AS total
         FROM pharmacy_orders o
         LEFT JOIN pharmacy_order_items i ON i.order_id = o.id
-        WHERE o.bought_on >= $1::date
+        WHERE o.status = 'paid'
+          AND o.bought_on >= $1::date
           AND o.bought_on <= $2::date
         `,
         range,
@@ -106,6 +109,7 @@ router.get(
         `,
         priced,
       ),
+      pool.query(`SELECT COALESCE(SUM(amount), 0)::float8 AS total FROM outcome_payments WHERE month = $1`, [month]),
       pool.query(
         `
         SELECT
@@ -127,7 +131,7 @@ router.get(
     const visitedPharmacies = Number(visitResult.rows[0]?.visitedPharmacies) || 0;
     const totalPurchases = Number(purchaseResult.rows[0]?.orders) || 0;
     const totalIncome = Math.round((Number(purchaseResult.rows[0]?.total) || 0) * 100) / 100;
-    const totalOutcome = Math.round((Number(expenseResult.rows[0]?.total) || 0) * 100) / 100;
+    const totalOutcome = Math.round(((Number(expenseResult.rows[0]?.total) || 0) + (Number(paymentResult.rows[0]?.total) || 0)) * 100) / 100;
 
     res.json({
       totalPharmacies,

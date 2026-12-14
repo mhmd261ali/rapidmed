@@ -57,18 +57,18 @@ router.get(
         `
         SELECT
           o.id,
-          to_char(o.bought_on, 'YYYY-MM-DD') AS date,
+          to_char(pay.paid_on, 'YYYY-MM-DD') AS date,
           ph.id AS "pharmacyId",
           ph.name AS "pharmacyName",
-          i.name AS "itemName",
-          i.quantity,
-          i.unit_price::float8 AS "unitPrice"
-        FROM pharmacy_orders o
+          pay.amount::float8 AS amount,
+          pay.id AS "paymentId",
+          to_char(o.bought_on, 'YYYY-MM-DD') AS "boughtOn"
+        FROM pharmacy_order_payments pay
+        JOIN pharmacy_orders o ON o.id = pay.order_id
         JOIN pharmacies ph ON ph.id = o.pharmacy_id
-        LEFT JOIN pharmacy_order_items i ON i.order_id = o.id
-        WHERE o.bought_on >= $1::date
-          AND o.bought_on <= $2::date
-        ORDER BY o.bought_on DESC, o.id, i.id
+        WHERE pay.paid_on >= $1::date
+          AND pay.paid_on <= $2::date
+        ORDER BY pay.paid_on DESC, pay.id DESC
         `,
         [from, to],
       ),
@@ -78,7 +78,8 @@ router.get(
     const purchases = [];
     const purchaseById = new Map();
     orderRows.rows.forEach((row) => {
-      let purchase = purchaseById.get(row.id);
+      const key = `${row.id}:${row.date}`;
+      let purchase = purchaseById.get(key);
       if (!purchase) {
         purchase = {
           id: row.id,
@@ -88,13 +89,16 @@ router.get(
           total: 0,
           items: [],
         };
-        purchaseById.set(row.id, purchase);
+        purchaseById.set(key, purchase);
         purchases.push(purchase);
       }
-      if (!row.itemName) return;
-      const amount = Math.round(Number(row.quantity) * Number(row.unitPrice) * 100) / 100;
+      const amount = Math.round((Number(row.amount) || 0) * 100) / 100;
       purchase.total = Math.round((purchase.total + amount) * 100) / 100;
-      purchase.items.push({ name: row.itemName, quantity: row.quantity, amount });
+      purchase.items.push({
+        name: row.boughtOn === row.date ? 'Purchase payment' : `Payment for purchase on ${row.boughtOn}`,
+        quantity: 1,
+        amount,
+      });
     });
 
     const categories = TYPES.map((type) => {

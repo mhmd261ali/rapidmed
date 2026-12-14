@@ -110,6 +110,20 @@ async function paymentRow(client, month, payment, userId) {
   const amount = money(payment.amount, 'Amount');
   if (!MANUAL.has(category)) throw fail(400, 'Choose salaries, rent, or services.');
   if (amount == null) throw fail(400, 'Enter the amount.');
+  if (category === 'salaries') {
+    const staffId = Number(payment.staffId);
+    if (!Number.isInteger(staffId)) throw fail(400, 'Choose who was paid.');
+    const found = await client.query('SELECT id, name FROM users WHERE id = $1', [staffId]);
+    if (!found.rows[0]) throw fail(400, 'Choose who was paid.');
+    await client.query(
+      `
+      INSERT INTO outcome_payments (month, category, label, amount, staff_id, created_by)
+      VALUES ($1, 'salaries', $2, $3, $4, $5)
+      `,
+      [month, found.rows[0].name, amount, found.rows[0].id, userId],
+    );
+    return;
+  }
   const label = text(payment.label, 160, 'Label');
   if (!label) throw fail(400, 'Say what this payment was for.');
   await client.query(

@@ -1,13 +1,13 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Linking, Modal, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 
 import { Screen } from '../../../components/Screen';
-import { Banner, Button, Chip, DateField, Field, PageTitle, TimeField, font } from '../../../components/ui';
+import { Banner, Button, Chip, DateField, Field, PageTitle, TimeField, confirmAction, font } from '../../../components/ui';
 import { api } from '../../../lib/api';
-import { formatLong, formatMoney, latinRun, todayISO } from '../../../lib/format';
+import { formatLong, formatMoney, latinRun, monthLabel, todayISO } from '../../../lib/format';
 import { plural, useI18n } from '../../../lib/i18n';
-import type { Pharmacy, PharmacyOrder } from '../../../lib/types';
+import type { Pharmacy, PharmacyOrder, PharmacyOrderStatus } from '../../../lib/types';
 
 const GOVERNORATES = [
   'Beirut',
@@ -30,6 +30,13 @@ function shown(value: string | null | undefined) {
 
 function dollars(value: number) {
   return latinRun(`$${formatMoney(value).replace(/\u2066|\u2069/g, '')}`);
+}
+
+function statusLabel(status: PharmacyOrderStatus) {
+  if (status === 'prepared') return 'Prepared';
+  if (status === 'delivered') return 'Delivered';
+  if (status === 'paid') return 'Paid';
+  return 'Cancelled';
 }
 
 function nowTime() {
@@ -64,6 +71,30 @@ export default function PharmacyScreen() {
   const [visitTime, setVisitTime] = useState(nowTime());
   const [visitError, setVisitError] = useState<string | null>(null);
   const [visitBusy, setVisitBusy] = useState(false);
+  const now = new Date();
+  const [historyYear, setHistoryYear] = useState(now.getFullYear());
+  const [historyMonth, setHistoryMonth] = useState(now.getMonth());
+
+  const historyOrders = useMemo(() => {
+    return orders.filter((order) => {
+      const [year, month] = order.boughtOn.split('-').map(Number);
+      return year === historyYear && month === historyMonth + 1;
+    });
+  }, [orders, historyYear, historyMonth]);
+
+  const historySpent = useMemo(
+    () =>
+      Math.round(
+        historyOrders.filter((order) => order.status === 'paid').reduce((sum, order) => sum + order.total, 0) * 100,
+      ) / 100,
+    [historyOrders],
+  );
+
+  function shiftHistoryMonth(amount: number) {
+    const next = new Date(historyYear, historyMonth + amount, 1);
+    setHistoryYear(next.getFullYear());
+    setHistoryMonth(next.getMonth());
+  }
 
   const fillForm = useCallback((record: Pharmacy) => {
     setName(record.name);
@@ -102,6 +133,22 @@ export default function PharmacyScreen() {
       void load();
     }, [load]),
   );
+
+  async function removePharmacy() {
+    if (!pharmacy || busy) return;
+    const ok = await confirmAction('Remove this pharmacy?', pharmacy.name);
+    if (!ok) return;
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      await api.deletePharmacy(pharmacy.id);
+      router.replace('/pharmacies');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not remove that pharmacy.');
+      setBusy(false);
+    }
+  }
 
   async function savePharmacy() {
     if (!pharmacy) return;
@@ -263,15 +310,34 @@ export default function PharmacyScreen() {
                       {t(pharmacy.governorate)}
                     </Text>
                   </View>
-                  <View className="flex-row">
-                    <Pressable accessibilityRole="button" onPress={openVisit} className="me-2 rounded-full bg-clay px-3 py-2">
+                  <View className="flex-row flex-wrap" style={{ gap: 8, justify: 'ltr', justifyContent: 'flex-end' }}>
+                    <Pressable accessibilityRole="button" onPress={openVisit} className="rounded-full bg-clay px-3 py-2">
                       <Text style={font.medium} className="text-sm text-card">
                         {t('Record visit')}
                       </Text>
                     </Pressable>
-                    <Pressable accessibilityRole="button" onPress={() => { fillForm(pharmacy); setEditing(true); }} className="rounded-full bg-sand px-3 py-2">
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => {
+                        fillForm(pharmacy);
+                        setEditing(true);
+                      }}
+                      className="rounded-full bg-sand px-3 py-2"
+                    >
                       <Text style={font.medium} className="text-sm text-pine">
                         {t('Edit')}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t('Remove')}
+                      disabled={busy}
+                      onPress={() => void removePharmacy()}
+                      className="rounded-full px-3 py-2"
+                      style={{ backgroundColor: '#fdecec', opacity: busy ? 0.5 : 1 }}
+                    >
+                      <Text style={[font.medium, { color: '#9b3b36' }]} className="text-sm">
+                        {t('Remove')}
                       </Text>
                     </Pressable>
                   </View>
@@ -303,15 +369,57 @@ export default function PharmacyScreen() {
           <Text style={font.medium} className="text-xs uppercase tracking-widest text-moss">
             {t('Purchase history')}
           </Text>
-          <Text style={[font.sans, nameAlign]} className="mb-4 mt-2 text-base text-mute">
+          <Text style={[font.sans, nameAlign]} className="mb-3 mt-2 text-base text-mute">
             {t('Total spent')} · {dollars(totalSpent)}
           </Text>
+
+          <View className="mb-3 flex-row items-center justify-between">
+            <Pressable accessibilityRole="button" onPress={() => shiftHistoryMonth(-1)} className="rounded-full border border-line bg-card px-4 py-2">
+              <Text style={font.medium} className="text-sm text-ink">
+                {t('Previous')}
+              </Text>
+            </Pressable>
+            <Text style={font.medium} className="text-sm text-moss">
+              {monthLabel(historyYear, historyMonth)}
+            </Text>
+            <Pressable accessibilityRole="button" onPress={() => shiftHistoryMonth(1)} className="rounded-full border border-line bg-card px-4 py-2">
+              <Text style={font.medium} className="text-sm text-ink">
+                {t('Next')}
+              </Text>
+            </Pressable>
+          </View>
+
+          <View className="mb-4 flex-row flex-wrap" style={{ gap: 8, direction: 'ltr' }}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() =>
+                router.push({
+                  pathname: '/pharmacies/[id]/history',
+                  params: { id: String(pharmacy.id), year: String(historyYear) },
+                })
+              }
+              className="rounded-full bg-sand px-3 py-2"
+            >
+              <Text style={font.medium} className="text-sm text-pine">
+                {t('See year purchases')}
+              </Text>
+            </Pressable>
+          </View>
+
+          <Text style={[font.sans, nameAlign]} className="mb-4 text-base text-mute">
+            {t('Spent this month')} · {dollars(historySpent)}
+          </Text>
+
           {orders.length === 0 ? (
             <Text style={font.sans} className="mb-6 text-base text-mute">
               {t('No purchases yet.')}
             </Text>
+          ) : historyOrders.length === 0 ? (
+            <Text style={font.sans} className="mb-6 text-base text-mute">
+              {t('No purchases this month.')}
+            </Text>
           ) : (
-            orders.map((order) => (
+            historyOrders.map((order) => (
               <View key={order.id} className="mb-3 rounded-2xl border border-line bg-card p-4">
                 <View className="mb-3 flex-row items-start justify-between">
                   <View className="me-3 flex-1">
@@ -319,7 +427,13 @@ export default function PharmacyScreen() {
                       {formatLong(order.boughtOn)}
                     </Text>
                     <Text style={font.sans} className="mt-1 text-sm text-mute">
-                      {plural(order.items.length, '1 item', '{n} items')}
+                      {plural(order.items.length, '1 item', '{n} items')} · {t(statusLabel(order.status))}
+                      {order.status === 'delivered' || ((order.amountPaid ?? 0) > 0 && order.status === 'paid')
+                        ? ` · ${t('Paid {paid} of {total}', {
+                            paid: dollars(order.amountPaid ?? 0),
+                            total: dollars(order.total),
+                          })}`
+                        : ''}
                     </Text>
                   </View>
                   <Text style={font.semibold} className="text-base text-pine">
