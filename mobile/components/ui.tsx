@@ -87,6 +87,60 @@ export function Banner({ tone, children }: { tone: 'error' | 'ok'; children: Rea
   );
 }
 
+export const LIST_PAGE_SIZE = 12;
+
+export function paginate<T>(items: T[], page: number, size = LIST_PAGE_SIZE) {
+  const pageCount = Math.max(1, Math.ceil(items.length / size));
+  const safePage = Math.min(Math.max(0, page), pageCount - 1);
+  return {
+    pageCount,
+    safePage,
+    rows: items.slice(safePage * size, safePage * size + size),
+  };
+}
+
+export function ListPager({
+  page,
+  pageCount,
+  onChange,
+}: {
+  page: number;
+  pageCount: number;
+  onChange: (page: number) => void;
+}) {
+  const { t } = useI18n();
+  if (pageCount <= 1) return null;
+  return (
+    <View className="mb-6 mt-2 flex-row items-center justify-between">
+      <Pressable
+        accessibilityRole="button"
+        disabled={page === 0}
+        onPress={() => onChange(page - 1)}
+        className="rounded-full border border-line px-3 py-2"
+        style={{ opacity: page === 0 ? 0.4 : 1 }}
+      >
+        <Text style={font.medium} className="text-sm text-pine">
+          {t('Previous')}
+        </Text>
+      </Pressable>
+      <Text style={font.sans} className="text-sm text-mute">
+        {t('Page {page} of {pages}', { page: page + 1, pages: pageCount })}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        disabled={page >= pageCount - 1}
+        onPress={() => onChange(page + 1)}
+        className="rounded-full border border-line px-3 py-2"
+        style={{ opacity: page >= pageCount - 1 ? 0.4 : 1 }}
+      >
+        <Text style={font.medium} className="text-sm text-pine">
+          {t('Next')}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export function Field({ label, ...props }: { label?: string } & TextInputProps) {
   const { t, rtl } = useI18n();
   const keyboard = props.keyboardType;

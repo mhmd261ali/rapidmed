@@ -1,11 +1,11 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 
 import { DocumentCards } from '../../../components/DocumentCards';
 import { Screen } from '../../../components/Screen';
-import { Banner, Button, Field, PageTitle, confirmAction, font } from '../../../components/ui';
+import { Banner, Button, Field, LIST_PAGE_SIZE, ListPager, PageTitle, confirmAction, font, paginate } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
 import { useI18n } from '../../../lib/i18n';
@@ -53,10 +53,15 @@ export default function DocumentsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [page, setPage] = useState(0);
   const upload = user ? canUpload(user.role) : false;
   const canRemove = user ? canDelete(user.role) : false;
   const addMaxHeight = height - 32;
   const pickingPharmacy = subject === 'pharmacies' && !pharmacy;
+
+  useEffect(() => {
+    setPage(0);
+  }, [query, section]);
 
   const load = useCallback(async () => {
     try {
@@ -93,8 +98,12 @@ export default function DocumentsScreen() {
     return archive.filter((document) => document.name.toLowerCase().includes(term));
   }, [archive, query]);
 
+  const pharmacyPages = paginate(visiblePharmacies, page, LIST_PAGE_SIZE);
+  const archivePages = paginate(visibleArchive, page, LIST_PAGE_SIZE);
+
   function openSection(next: Section) {
     setQuery('');
+    setPage(0);
     router.setParams({ tab: next });
   }
 
@@ -216,35 +225,43 @@ export default function DocumentsScreen() {
         placeholder={section === 'archive' ? 'Blood panel, consent, referral' : 'Pharmacy name'}
       />
       {section === 'archive' ? (
-        <DocumentCards
-          documents={visibleArchive}
-          canRemove={canRemove}
-          empty={archive.length === 0 ? 'No archive documents yet.' : 'No documents match this search.'}
-          onRemove={(document) => void removeDocument(document)}
-          onError={setError}
-        />
+        <>
+          <DocumentCards
+            documents={archivePages.rows}
+            canRemove={canRemove}
+            empty={archive.length === 0 ? 'No archive documents yet.' : 'No documents match this search.'}
+            onRemove={(document) => void removeDocument(document)}
+            onError={setError}
+          />
+          {visibleArchive.length > 0 ? (
+            <ListPager page={archivePages.safePage} pageCount={archivePages.pageCount} onChange={setPage} />
+          ) : null}
+        </>
       ) : visiblePharmacies.length === 0 ? (
         <Text style={font.sans} className="text-base text-mute">
           {pharmacies.length === 0 ? t('No pharmacies yet.') : t('No pharmacies match this search.')}
         </Text>
       ) : (
-        visiblePharmacies.map((item) => (
-          <Pressable
-            key={item.id}
-            accessibilityRole="button"
-            onPress={() => router.push(`/documents/pharmacy/${item.id}`)}
-            className="mb-2 rounded-2xl border border-line bg-card px-4 py-3"
-          >
-            <Text style={[font.semibold, nameAlign]} className="text-base text-ink">
-              {item.name}
-            </Text>
-            <Text style={[font.sans, nameAlign]} className="mt-1 text-sm text-mute">
-              {placeOf(item)}
-              {' · '}
-              {item.documents === 1 ? t('1 document') : t('{n} documents', { n: item.documents })}
-            </Text>
-          </Pressable>
-        ))
+        <>
+          {pharmacyPages.rows.map((item) => (
+            <Pressable
+              key={item.id}
+              accessibilityRole="button"
+              onPress={() => router.push(`/documents/pharmacy/${item.id}`)}
+              className="mb-2 rounded-2xl border border-line bg-card px-4 py-3"
+            >
+              <Text style={[font.semibold, nameAlign]} className="text-base text-ink">
+                {item.name}
+              </Text>
+              <Text style={[font.sans, nameAlign]} className="mt-1 text-sm text-mute">
+                {placeOf(item)}
+                {' · '}
+                {item.documents === 1 ? t('1 document') : t('{n} documents', { n: item.documents })}
+              </Text>
+            </Pressable>
+          ))}
+          <ListPager page={pharmacyPages.safePage} pageCount={pharmacyPages.pageCount} onChange={setPage} />
+        </>
       )}
 
       {adding ? (

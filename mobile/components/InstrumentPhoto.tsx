@@ -3,7 +3,19 @@ import { Image, Platform, View } from 'react-native';
 
 import { getToken, serverUrl } from '../lib/api';
 
-export function InstrumentPhoto({ id, size = 96, reload = 0 }: { id: number; size?: number; reload?: number }) {
+export function InstrumentPhoto({
+  id,
+  imageId,
+  size = 96,
+  reload = 0,
+  round = 12,
+}: {
+  id: number;
+  imageId?: number;
+  size?: number;
+  reload?: number;
+  round?: number;
+}) {
   const [source, setSource] = useState<{ uri: string; headers?: { Authorization: string } } | null>(null);
 
   useEffect(() => {
@@ -11,9 +23,12 @@ export function InstrumentPhoto({ id, size = 96, reload = 0 }: { id: number; siz
     let objectUrl: string | null = null;
     (async () => {
       const token = await getToken();
-      const url = `${serverUrl()}/api/instruments/${id}/image`;
+      const url =
+        imageId != null
+          ? `${serverUrl()}/api/instruments/${id}/images/${imageId}`
+          : `${serverUrl()}/api/instruments/${id}/image`;
       if (Platform.OS !== 'web') {
-        if (active) setSource({ uri: url, headers: { Authorization: `Bearer ${token ?? ''}` } });
+        if (active) setSource({ uri: `${url}?r=${reload}`, headers: { Authorization: `Bearer ${token ?? ''}` } });
         return;
       }
       const response = await fetch(url, { headers: { Authorization: `Bearer ${token ?? ''}` } });
@@ -26,17 +41,17 @@ export function InstrumentPhoto({ id, size = 96, reload = 0 }: { id: number; siz
       active = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [id]);
+  }, [id, imageId, reload]);
 
   if (!source) {
-    return <View className="bg-sand" style={{ width: size, height: size, borderRadius: 12 }} />;
+    return <View className="bg-sand" style={{ width: size, height: size, borderRadius: round }} />;
   }
 
   return (
     <Image
       source={source}
       accessibilityIgnoresInvertColors
-      style={{ width: size, height: size, borderRadius: 12, backgroundColor: '#D7F3FA' }}
+      style={{ width: size, height: size, borderRadius: round, backgroundColor: '#D7F3FA' }}
     />
   );
 }

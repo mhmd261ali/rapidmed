@@ -9,12 +9,12 @@ import { font } from './ui';
 
 const ITEMS = [
   { href: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
-  { href: '/calendar', label: 'Month', icon: 'month' },
+  { href: '/calendar', label: 'Visits', icon: 'month' },
+  { href: '/purchases', label: 'All purchases', icon: 'purchases' },
   { href: '/pharmacies', label: 'Pharmacies', icon: 'pharmacies' },
   { href: '/purchase', label: 'Purchase', icon: 'purchase' },
   { href: '/prepared', label: 'Prepared purchases', icon: 'prepared' },
   { href: '/delivered', label: 'Delivered purchases', icon: 'delivered' },
-  { href: '/purchases', label: 'All purchases', icon: 'purchases' },
   { href: '/documents', label: 'Documents', icon: 'documents' },
   { href: '/instruments', label: 'Equipments', icon: 'instruments' },
   { href: '/income', label: 'Income', icon: 'income' },

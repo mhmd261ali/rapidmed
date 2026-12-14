@@ -1,11 +1,11 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 
 import { InstrumentPhoto } from '../../../components/InstrumentPhoto';
 import { Screen } from '../../../components/Screen';
-import { Banner, Button, Chip, Field, PageTitle, confirmAction, font } from '../../../components/ui';
+import { Banner, Button, Chip, Field, LIST_PAGE_SIZE, ListPager, PageTitle, confirmAction, font, paginate } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
 import { downloadCsv } from '../../../lib/files';
@@ -82,35 +82,56 @@ export default function EquipmentsScreen() {
   const wideLayout = width >= WIDE;
   const { t, nameAlign } = useI18n();
   const [category, setCategory] = useState('All');
+  const [subcategory, setSubcategory] = useState('All');
   const [instruments, setInstruments] = useState<Instrument[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
+  const [subcategories, setSubcategories] = useState<string[]>([]);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [summary, setSummary] = useState('');
   const [description, setDescription] = useState('');
+  const [sizes, setSizes] = useState('');
+  const [newArrival, setNewArrival] = useState(true);
   const [price, setPrice] = useState('');
   const [paidPrice, setPaidPrice] = useState('');
   const [quantity, setQuantity] = useState('0');
   const [formCategory, setFormCategory] = useState('');
+  const [formSubcategory, setFormSubcategory] = useState('');
   const [categoryOpen, setCategoryOpen] = useState(false);
-  const [image, setImage] = useState<PickedFile | null>(null);
+  const [subcategoryOpen, setSubcategoryOpen] = useState(false);
+  const [images, setImages] = useState<PickedFile[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [categoryPopup, setCategoryPopup] = useState(false);
+  const [subcategoryPopup, setSubcategoryPopup] = useState(false);
   const [restock, setRestock] = useState<Instrument | null>(null);
   const [restockQty, setRestockQty] = useState('');
   const [restockError, setRestockError] = useState<string | null>(null);
   const [restockBusy, setRestockBusy] = useState(false);
+  const [page, setPage] = useState(0);
+  const pickingCategory = useRef(false);
+  const pickingSubcategory = useRef(false);
   const remove = user ? canDelete(user.role) : false;
+
+  useEffect(() => {
+    setPage(0);
+  }, [category, subcategory]);
+
+  useEffect(() => {
+    if (!message) return;
+    const timer = setTimeout(() => setMessage(null), 3000);
+    return () => clearTimeout(timer);
+  }, [message]);
 
   const load = useCallback(async () => {
     try {
       const data = await api.instruments();
       setInstruments(data.instruments);
       setCategories(data.categories);
+      setSubcategories(data.subcategories || []);
       setError(null);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not load equipment.');
@@ -123,27 +144,53 @@ export default function EquipmentsScreen() {
     }, [load]),
   );
 
+  const filterSubcategories = useMemo(() => {
+    const source = category === 'All' ? instruments : instruments.filter((item) => item.category === category);
+    return Array.from(
+      new Set(source.map((item) => item.subcategory?.trim()).filter((value): value is string => Boolean(value))),
+    ).sort((left, right) => left.localeCompare(right));
+  }, [instruments, category]);
+
   const visible = useMemo(
-    () => instruments.filter((item) => category === 'All' || item.category === category),
-    [instruments, category],
+    () =>
+      instruments.filter(
+        (item) =>
+          (category === 'All' || item.category === category) &&
+          (subcategory === 'All' || item.subcategory === subcategory),
+      ),
+    [instruments, category, subcategory],
   );
+  const { pageCount, safePage, rows: pageRows } = paginate(visible, page, LIST_PAGE_SIZE);
 
   const typedCategory = formCategory.trim();
   const categoryOptions = typedCategory
     ? [typedCategory, ...categories.filter((item) => item.toLocaleLowerCase() !== typedCategory.toLocaleLowerCase())]
     : categories;
+  const typedSubcategory = formSubcategory.trim();
+  const subcategoryOptions = typedSubcategory
+    ? [typedSubcategory, ...subcategories.filter((item) => item.toLocaleLowerCase() !== typedSubcategory.toLocaleLowerCase())]
+    : subcategories;
 
   function resetForm() {
     setName('');
     setSummary('');
     setDescription('');
+    setSizes('');
+    setNewArrival(true);
     setPrice('');
     setPaidPrice('');
     setQuantity('0');
     setFormCategory('');
+    setFormSubcategory('');
     setCategoryOpen(false);
-    setImage(null);
+    setSubcategoryOpen(false);
+    setImages([]);
     setFormError(null);
+  }
+
+  function chooseCategory(next: string) {
+    setCategory(next);
+    setSubcategory('All');
   }
 
   async function exportCsv() {
@@ -171,20 +218,20 @@ export default function EquipmentsScreen() {
     resetForm();
   }
 
-  async function pickImage() {
+  async function pickImages() {
     const result = await DocumentPicker.getDocumentAsync({
       type: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
       copyToCacheDirectory: true,
-      multiple: false,
+      multiple: true,
     });
     if (result.canceled) return;
-    const asset = result.assets[0];
-    setImage({
+    const next = result.assets.map((asset) => ({
       uri: asset.uri,
       name: asset.name,
       mimeType: asset.mimeType ?? undefined,
       file: 'file' in asset ? (asset.file as Blob | undefined) : undefined,
-    });
+    }));
+    setImages((current) => [...current, ...next].slice(0, 12));
   }
 
   async function submit() {
@@ -219,6 +266,10 @@ export default function EquipmentsScreen() {
       setFormError('Enter a category.');
       return;
     }
+    if (typedSubcategory && typedSubcategory.length < 2) {
+      setFormError('Enter a sub-category of at least 2 characters.');
+      return;
+    }
     setBusy(true);
     setFormError(null);
     try {
@@ -227,10 +278,13 @@ export default function EquipmentsScreen() {
         summary: summary.trim(),
         description: description.trim(),
         category: typedCategory,
+        subcategory: typedSubcategory,
+        sizes: sizes.trim(),
+        newArrival,
         price: enteredPrice,
         paidPrice: enteredPaid,
         quantity: enteredQuantity,
-        image: image ?? undefined,
+        images,
       });
       setMessage(t('Added “{name}”.', { name: name.trim() }));
       setAdding(false);
@@ -362,18 +416,24 @@ export default function EquipmentsScreen() {
           <Text style={[font.medium, nameAlign]} className="mb-2 text-xs uppercase tracking-widest text-moss">
             {t('Category')}
           </Text>
-          <View className="mb-4 flex-row flex-wrap">
-            <Chip label="All" active={category === 'All'} onPress={() => setCategory('All')} />
+          <View className="mb-3 flex-row flex-wrap">
+            <Chip label="All" active={category === 'All'} onPress={() => chooseCategory('All')} />
             {categories.map((item) => (
-              <Chip key={item} label={item} active={category === item} onPress={() => setCategory(item)} />
+              <Chip key={item} label={item} active={category === item} onPress={() => chooseCategory(item)} />
+            ))}
+          </View>
+          <Text style={[font.medium, nameAlign]} className="mb-2 text-xs uppercase tracking-widest text-moss">
+            {t('Sub-category')}
+          </Text>
+          <View className="mb-4 flex-row flex-wrap">
+            <Chip label="All" active={subcategory === 'All'} onPress={() => setSubcategory('All')} />
+            {filterSubcategories.map((item) => (
+              <Chip key={item} label={item} active={subcategory === item} onPress={() => setSubcategory(item)} />
             ))}
           </View>
         </>
       ) : (
-        <View className="mb-4 flex-row items-center justify-between" style={{ flexDirection: 'row', direction: 'ltr' }}>
-          <Text style={font.medium} className="text-xs uppercase tracking-widest text-moss">
-            {t('Category')}
-          </Text>
+        <View className="mb-4 flex-row items-center justify-end" style={{ flexDirection: 'row', direction: 'ltr', gap: 8 }}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('Categories')}
@@ -385,6 +445,17 @@ export default function EquipmentsScreen() {
               {t('Categories')}
             </Text>
           </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('Sub-categories')}
+            onPress={() => setSubcategoryPopup(true)}
+            className="rounded-full border border-line bg-card px-3 py-2"
+            style={subcategory !== 'All' ? { backgroundColor: '#02376A', borderColor: '#02376A' } : undefined}
+          >
+            <Text style={[font.medium, { color: subcategory !== 'All' ? '#ffffff' : '#06243F' }]} className="text-sm">
+              {t('Sub-categories')}
+            </Text>
+          </Pressable>
         </View>
       )}
       {visible.length === 0 ? (
@@ -392,50 +463,61 @@ export default function EquipmentsScreen() {
           {t('No equipment yet.')}
         </Text>
       ) : (
-        visible.map((item) => (
-          <View key={item.id} className="mb-3 rounded-2xl border border-line bg-card p-3">
-            <View className="flex-row items-center">
-              {item.hasImage ? (
-                <InstrumentPhoto id={item.id} size={72} />
-              ) : (
-                <View className="bg-sand" style={{ width: 72, height: 72, borderRadius: 12 }} />
-              )}
-              <View className="ms-3 flex-1">
-                <Text style={[font.semibold, nameAlign]} className="text-lg text-ink" numberOfLines={1}>
-                  {item.name}
-                </Text>
-                <Text style={[font.sans, nameAlign]} className="mt-0.5 text-sm leading-5 text-mute" numberOfLines={2}>
-                  {item.summary?.trim() || '—'}
-                </Text>
-                <Text style={[font.medium, nameAlign]} className="mt-1 text-sm text-ink">
-                  {dollars(item.price)}
-                  {'  ·  '}
-                  {t('Quantity')} {latinRun(item.quantity)}
-                </Text>
-                {item.quantity <= 0 ? (
-                  <View className="mt-1.5 self-start rounded-full bg-[#fdecec] px-2.5 py-1">
-                    <Text style={font.medium} className="text-xs text-[#9b3b36]">
-                      {t('Out of stock')}
+        <>
+          {pageRows.map((item) => (
+            <View key={item.id} className="mb-3 rounded-2xl border border-line bg-card p-3">
+              <View className="flex-row items-center">
+                {item.hasImage ? (
+                  <InstrumentPhoto id={item.id} size={72} />
+                ) : (
+                  <View className="bg-sand" style={{ width: 72, height: 72, borderRadius: 12 }} />
+                )}
+                <View className="ms-3 flex-1">
+                  <Text style={[font.semibold, nameAlign]} className="text-lg text-ink" numberOfLines={1}>
+                    {item.name}
+                  </Text>
+                  <Text style={[font.sans, nameAlign]} className="mt-0.5 text-sm leading-5 text-mute" numberOfLines={2}>
+                    {item.summary?.trim() || '—'}
+                  </Text>
+                  <Text style={[font.medium, nameAlign]} className="mt-1 text-sm text-ink">
+                    {dollars(item.price)}
+                    {'  ·  '}
+                    {t('Quantity')} {latinRun(item.quantity)}
+                    {item.sizes?.trim() ? `  ·  ${t('Sizes')} ${item.sizes.trim()}` : ''}
+                  </Text>
+                  {item.subcategory?.trim() ? (
+                    <Text style={[font.sans, nameAlign]} className="mt-0.5 text-xs text-mute">
+                      {item.category}
+                      {' · '}
+                      {item.subcategory}
                     </Text>
+                  ) : null}
+                  {item.quantity <= 0 ? (
+                    <View className="mt-1.5 self-start rounded-full bg-[#fdecec] px-2.5 py-1">
+                      <Text style={font.medium} className="text-xs text-[#9b3b36]">
+                        {t('Out of stock')}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+                {wideLayout ? (
+                  <View className="ms-3 flex-row items-center" style={{ gap: 8 }}>
+                    {renderActions(item)}
                   </View>
                 ) : null}
               </View>
-              {wideLayout ? (
-                <View className="ms-3 flex-row items-center" style={{ gap: 8 }}>
+              {wideLayout ? null : (
+                <View
+                  className="mt-3 flex-row items-center"
+                  style={{ flexDirection: 'row', direction: 'ltr', justifyContent: 'flex-end', gap: 8 }}
+                >
                   {renderActions(item)}
                 </View>
-              ) : null}
+              )}
             </View>
-            {wideLayout ? null : (
-              <View
-                className="mt-3 flex-row items-center"
-                style={{ flexDirection: 'row', direction: 'ltr', justifyContent: 'flex-end', gap: 8 }}
-              >
-                {renderActions(item)}
-              </View>
-            )}
-          </View>
-        ))
+          ))}
+          <ListPager page={safePage} pageCount={pageCount} onChange={setPage} />
+        </>
       )}
       {adding ? (
         <Modal visible transparent animationType="fade" onRequestClose={cancelAdd}>
@@ -460,6 +542,31 @@ export default function EquipmentsScreen() {
                   multiline
                   style={{ minHeight: 96, textAlignVertical: 'top' }}
                 />
+                <Field label="Sizes" value={sizes} onChangeText={setSizes} placeholder="S, M, L" autoCapitalize="characters" />
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: newArrival }}
+                  onPress={() => setNewArrival((value) => !value)}
+                  className="mb-4 flex-row items-center"
+                  style={{ gap: 10, direction: 'ltr' }}
+                >
+                  <View
+                    className="items-center justify-center rounded-md border"
+                    style={{
+                      width: 22,
+                      height: 22,
+                      borderColor: newArrival ? '#02376A' : '#C5D7E4',
+                      backgroundColor: newArrival ? '#02376A' : '#ffffff',
+                    }}
+                  >
+                    {newArrival ? (
+                      <Text style={[font.semibold, { color: '#ffffff', fontSize: 14, lineHeight: 16 }]}>✓</Text>
+                    ) : null}
+                  </View>
+                  <Text style={font.medium} className="text-base text-ink">
+                    {t('New arrival')}
+                  </Text>
+                </Pressable>
                 <Field label="Price" value={price} onChangeText={setPrice} keyboardType="decimal-pad" placeholder="0" />
                 <Field label="Price paid" value={paidPrice} onChangeText={setPaidPrice} keyboardType="decimal-pad" placeholder="0" />
                 <Field label="Quantity" value={quantity} onChangeText={setQuantity} keyboardType="number-pad" placeholder="0" />
@@ -472,7 +579,10 @@ export default function EquipmentsScreen() {
                   }}
                   onFocus={() => setCategoryOpen(true)}
                   onBlur={() => {
-                    setTimeout(() => setCategoryOpen(false), 180);
+                    setTimeout(() => {
+                      if (!pickingCategory.current) setCategoryOpen(false);
+                      pickingCategory.current = false;
+                    }, 150);
                   }}
                   placeholder="Type a category"
                   autoCapitalize="words"
@@ -486,10 +596,24 @@ export default function EquipmentsScreen() {
                         <Pressable
                           key={`${option}-${index}`}
                           accessibilityRole="button"
+                          onPressIn={() => {
+                            pickingCategory.current = true;
+                          }}
                           onPress={() => {
+                            pickingCategory.current = true;
                             setFormCategory(option);
                             setCategoryOpen(false);
                           }}
+                          {...(Platform.OS === 'web'
+                            ? {
+                                onMouseDown: (event: { preventDefault: () => void }) => {
+                                  event.preventDefault();
+                                  pickingCategory.current = true;
+                                  setFormCategory(option);
+                                  setCategoryOpen(false);
+                                },
+                              }
+                            : null)}
                           className={`px-3 py-3 ${index > 0 ? 'border-t border-line' : ''} ${isTyped ? 'bg-sand' : 'bg-card'}`}
                         >
                           <Text style={font.sans} className="text-base text-ink">
@@ -505,9 +629,69 @@ export default function EquipmentsScreen() {
                     })}
                   </View>
                 ) : null}
-                <Pressable accessibilityRole="button" onPress={() => void pickImage()} className="mb-4 rounded-xl border border-dashed border-line bg-card px-3 py-3">
+                <Field
+                  label="Sub-category"
+                  value={formSubcategory}
+                  onChangeText={(value) => {
+                    setFormSubcategory(value);
+                    setSubcategoryOpen(true);
+                  }}
+                  onFocus={() => setSubcategoryOpen(true)}
+                  onBlur={() => {
+                    setTimeout(() => {
+                      if (!pickingSubcategory.current) setSubcategoryOpen(false);
+                      pickingSubcategory.current = false;
+                    }, 150);
+                  }}
+                  placeholder="Type a sub-category"
+                  autoCapitalize="words"
+                />
+                {subcategoryOpen && subcategoryOptions.length > 0 ? (
+                  <View className="-mt-2 mb-4 overflow-hidden rounded-xl border border-line">
+                    {subcategoryOptions.map((option, index) => {
+                      const isTyped = index === 0 && typedSubcategory.length > 0;
+                      const isNew =
+                        isTyped && !subcategories.some((item) => item.toLocaleLowerCase() === option.toLocaleLowerCase());
+                      return (
+                        <Pressable
+                          key={`${option}-${index}`}
+                          accessibilityRole="button"
+                          onPressIn={() => {
+                            pickingSubcategory.current = true;
+                          }}
+                          onPress={() => {
+                            pickingSubcategory.current = true;
+                            setFormSubcategory(option);
+                            setSubcategoryOpen(false);
+                          }}
+                          {...(Platform.OS === 'web'
+                            ? {
+                                onMouseDown: (event: { preventDefault: () => void }) => {
+                                  event.preventDefault();
+                                  pickingSubcategory.current = true;
+                                  setFormSubcategory(option);
+                                  setSubcategoryOpen(false);
+                                },
+                              }
+                            : null)}
+                          className={`px-3 py-3 ${index > 0 ? 'border-t border-line' : ''} ${isTyped ? 'bg-sand' : 'bg-card'}`}
+                        >
+                          <Text style={font.sans} className="text-base text-ink">
+                            {option}
+                          </Text>
+                          {isNew ? (
+                            <Text style={font.medium} className="mt-0.5 text-xs text-moss">
+                              {t('New sub-category')}
+                            </Text>
+                          ) : null}
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ) : null}
+                <Pressable accessibilityRole="button" onPress={() => void pickImages()} className="mb-4 rounded-xl border border-dashed border-line bg-card px-3 py-3">
                   <Text style={font.medium} className="text-sm text-ink">
-                    {image ? image.name : t('Choose an image')}
+                    {images.length > 0 ? t('{n} images selected', { n: images.length }) : t('Choose images')}
                   </Text>
                 </Pressable>
                 <View className="flex-row">
@@ -593,8 +777,60 @@ export default function EquipmentsScreen() {
                       accessibilityRole="button"
                       accessibilityState={{ selected: active }}
                       onPress={() => {
-                        setCategory(item);
+                        chooseCategory(item);
                         setCategoryPopup(false);
+                      }}
+                      className="mb-2 flex-row items-center justify-between rounded-xl border px-4 py-3"
+                      style={{
+                        backgroundColor: active ? '#02376A' : '#ffffff',
+                        borderColor: active ? '#02376A' : '#C5D7E4',
+                      }}
+                    >
+                      <Text style={[active ? font.semibold : font.sans, { color: active ? '#ffffff' : '#06243F' }]} className="text-base">
+                        {t(item)}
+                      </Text>
+                      {active ? (
+                        <Text style={[font.semibold, { color: '#ffffff' }]} className="text-base">
+                          ✓
+                        </Text>
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
+      {subcategoryPopup ? (
+        <Modal visible transparent animationType="fade" onRequestClose={() => setSubcategoryPopup(false)}>
+          <View className="flex-1 items-center justify-center px-4 py-4" style={{ backgroundColor: 'rgba(6, 36, 63, 0.45)' }}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('Close sub-categories')} onPress={() => setSubcategoryPopup(false)} className="absolute inset-0" />
+            <View className="rounded-2xl border border-line bg-card" style={{ width: Math.min(width - 32, 480), paddingHorizontal: 20, paddingVertical: 18 }}>
+              <View className="mb-3 flex-row items-center justify-between">
+                <Text style={font.display} className="text-2xl text-ink">
+                  {t('Sub-categories')}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('Close sub-categories')}
+                  onPress={() => setSubcategoryPopup(false)}
+                  className="h-9 w-9 items-center justify-center rounded-full bg-paper"
+                >
+                  <Text style={[font.medium, { color: '#02376A', fontSize: 22, lineHeight: 24 }]}>×</Text>
+                </Pressable>
+              </View>
+              <ScrollView style={{ maxHeight: 360 }} keyboardShouldPersistTaps="handled">
+                {['All', ...filterSubcategories].map((item) => {
+                  const active = subcategory === item;
+                  return (
+                    <Pressable
+                      key={item}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      onPress={() => {
+                        setSubcategory(item);
+                        setSubcategoryPopup(false);
                       }}
                       className="mb-2 flex-row items-center justify-between rounded-xl border px-4 py-3"
                       style={{

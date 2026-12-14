@@ -144,6 +144,7 @@ async function main() {
   await pool.query('ALTER TABLE instruments ADD COLUMN IF NOT EXISTS paid_price NUMERIC(12, 2) NOT NULL DEFAULT 0');
   await pool.query('ALTER TABLE instruments ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ');
   await pool.query("UPDATE instruments SET summary = used_for WHERE summary = '' AND used_for <> ''");
+  await instrumentRoutes.ensureInstruments();
   if (!production) {
     const therapyEquipment = ['Occupational therapy', 'Speech therapy', 'Physiotherapy'];
     const removed = await pool.query(

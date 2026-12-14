@@ -30,26 +30,32 @@ export function setToken(token: string | null) {
   return AsyncStorage.removeItem(TOKEN_KEY);
 }
 
+function appendInstrumentImage(body: FormData, image: PickedFile) {
+  if (Platform.OS === 'web' && image.file) {
+    body.append('images', image.file, image.name);
+  } else {
+    body.append('images', {
+      uri: image.uri,
+      name: image.name,
+      type: image.mimeType || 'image/jpeg',
+    } as unknown as Blob);
+  }
+}
+
 function instrumentBody(input: InstrumentInput) {
   const body = new FormData();
   body.append('name', input.name);
   body.append('summary', input.summary);
   body.append('description', input.description);
   body.append('category', input.category);
+  body.append('subcategory', input.subcategory || '');
+  body.append('sizes', input.sizes || '');
+  body.append('newArrival', input.newArrival === false ? 'false' : 'true');
   body.append('price', String(input.price));
   body.append('paidPrice', String(input.paidPrice));
   body.append('quantity', String(input.quantity));
-  if (input.image) {
-    if (Platform.OS === 'web' && input.image.file) {
-      body.append('image', input.image.file);
-    } else {
-      body.append('image', {
-        uri: input.image.uri,
-        name: input.image.name,
-        type: input.image.mimeType || 'image/jpeg',
-      } as unknown as Blob);
-    }
-  }
+  const images = input.images?.length ? input.images : input.image ? [input.image] : [];
+  for (const image of images) appendInstrumentImage(body, image);
   return body;
 }
 
@@ -291,7 +297,7 @@ export const api = {
     return request<{ ok: true }>(`/api/users/${id}`, { method: 'DELETE' });
   },
   instruments() {
-    return request<{ instruments: Instrument[]; categories: string[] }>('/api/instruments');
+    return request<{ instruments: Instrument[]; categories: string[]; subcategories: string[] }>('/api/instruments');
   },
   instrument(id: number) {
     return request<{ instrument: Instrument }>(`/api/instruments/${id}`);
@@ -301,6 +307,9 @@ export const api = {
   },
   updateInstrument(id: number, input: InstrumentInput) {
     return request<{ instrument: Instrument }>(`/api/instruments/${id}`, { method: 'PATCH', body: instrumentBody(input) });
+  },
+  deleteInstrumentImage(id: number, imageId: number) {
+    return request<{ instrument: Instrument }>(`/api/instruments/${id}/images/${imageId}`, { method: 'DELETE' });
   },
   deleteInstrument(id: number) {
     return request<{ ok: true }>(`/api/instruments/${id}`, { method: 'DELETE' });

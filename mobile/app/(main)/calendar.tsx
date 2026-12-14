@@ -57,7 +57,7 @@ export default function CalendarScreen() {
 
   return (
     <Screen>
-      <PageTitle kicker="Month" title={monthLabel(cursor.year, cursor.month)} detail="Each day shows the pharmacy visits and their times." />
+      <PageTitle kicker="Visits" title={monthLabel(cursor.year, cursor.month)} detail="Each day shows the pharmacy visits and their times." />
       {error ? <Banner tone="error">{error}</Banner> : null}
       <View className="mb-4 flex-row items-center justify-between">
         <Pressable accessibilityRole="button" onPress={() => shiftMonth(-1)} className="rounded-full border border-line bg-card px-4 py-2">

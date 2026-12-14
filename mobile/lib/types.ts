@@ -138,6 +138,14 @@ export type DashboardPharmacy = {
   spent: number;
 };
 
+export type DashboardPurchaseBars = {
+  month: string;
+  purchases: number;
+  pending: number;
+  delivered: number;
+  paid: number;
+};
+
 export type DashboardReport = {
   totalPharmacies: number;
   totalVisits: number;
@@ -145,9 +153,16 @@ export type DashboardReport = {
   notVisited: number;
   totalPurchases: number;
   totalIncome: number;
+  actualIncome?: number;
+  purchaseCost?: number;
+  marginPercent?: number;
   totalOutcome: number;
   totalEquipment: number;
   equipmentQuantity: number;
+  purchaseBars?: {
+    previous: DashboardPurchaseBars;
+    current: DashboardPurchaseBars;
+  };
   pharmacies: DashboardPharmacy[];
   totalSessions?: number;
   completed?: number;
@@ -175,20 +190,33 @@ export type DocumentRow = {
   createdAt: string;
 };
 
+export type InstrumentImage = {
+  id: number;
+  fileName: string;
+  mimeType: string | null;
+};
+
 export type InstrumentInput = {
   name: string;
   summary: string;
   description: string;
   category: string;
+  subcategory?: string;
+  sizes?: string;
+  newArrival?: boolean;
   price: number;
   paidPrice: number;
   quantity: number;
   image?: PickedFile;
+  images?: PickedFile[];
 };
 
 export type Instrument = {
   id: number;
   category: string;
+  subcategory: string;
+  sizes: string;
+  newArrival: boolean;
   therapyType: string;
   name: string;
   summary: string;
@@ -201,6 +229,7 @@ export type Instrument = {
   paidAt?: string | null;
   fileName: string | null;
   mimeType: string | null;
+  images?: InstrumentImage[];
   hasImage: boolean;
   addedByName: string | null;
   createdAt: string;

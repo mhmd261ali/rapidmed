@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Rapid Med — Equipment Catalog</title>
     <meta name="description" content="Browse Rapid Med equipment: title, price, and full details for every item." />
-    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./styles.css?v=6" />
   </head>
   <body>
     <header class="topbar">
@@ -20,12 +20,20 @@
         <div class="hero">
           <div class="hero-row">
             <h1>Equipments</h1>
-            <button id="category-filter" class="filter-button" type="button" aria-haspopup="dialog" aria-controls="category-popup" aria-expanded="false">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-              </svg>
-              <span>Categories</span>
-            </button>
+            <div class="hero-actions">
+              <button id="category-filter" class="filter-button" type="button" aria-haspopup="dialog" aria-controls="category-popup" aria-expanded="false">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                </svg>
+                <span>Categories</span>
+              </button>
+              <button id="subcategory-filter" class="filter-button" type="button" aria-haspopup="dialog" aria-controls="subcategory-popup" aria-expanded="false">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                </svg>
+                <span>Sub-categories</span>
+              </button>
+            </div>
           </div>
           <p>Browse the catalog. Select an item to see its complete information.</p>
         </div>
@@ -35,25 +43,33 @@
             <span class="visually-hidden">Search equipments</span>
             <input id="search" type="search" placeholder="Search by title or description…" autocomplete="off" />
           </label>
-          <label class="select">
-            <span>Sort</span>
-            <select id="sort">
-              <option value="name">Name (A–Z)</option>
-              <option value="price-asc">Price (low to high)</option>
-              <option value="price-desc">Price (high to low)</option>
-            </select>
-          </label>
-          <label class="check">
-            <input id="in-stock" type="checkbox" />
-            <span>In stock only</span>
-          </label>
+          <div class="controls-filters">
+            <label class="select">
+              <span>Sort</span>
+              <select id="sort">
+                <option value="name">Name (A–Z)</option>
+                <option value="price-asc">Price (low to high)</option>
+                <option value="price-desc">Price (high to low)</option>
+              </select>
+            </label>
+            <label class="check">
+              <input id="in-stock" type="checkbox" />
+              <span>In stock only</span>
+            </label>
+            <label class="check">
+              <input id="new-arrivals" type="checkbox" />
+              <span>New arrivals</span>
+            </label>
+          </div>
         </div>
 
         <div id="category-chips" class="chips" aria-label="Filter by category"></div>
+        <div id="subcategory-chips" class="chips" aria-label="Filter by sub-category"></div>
 
         <p id="result-count" class="result-count" aria-live="polite"></p>
         <div id="status" class="status" aria-live="polite">Loading equipments…</div>
         <div id="grid" class="grid"></div>
+        <nav id="pager" class="pager" aria-label="Catalog pages" hidden></nav>
       </section>
 
       <!-- Detail view -->
@@ -77,7 +93,18 @@
       </section>
     </div>
 
+    <div id="subcategory-popup" class="popup" hidden role="dialog" aria-modal="true" aria-labelledby="subcategory-popup-title">
+      <div class="popup-backdrop" data-close-subcategories></div>
+      <section class="popup-panel">
+        <div class="popup-head">
+          <h2 id="subcategory-popup-title">Sub-categories</h2>
+          <button id="subcategory-close" class="popup-close" type="button" aria-label="Close sub-categories">&times;</button>
+        </div>
+        <div id="subcategory-options" class="category-options"></div>
+      </section>
+    </div>
+
     <script src="./config.js"></script>
-    <script src="./app.js"></script>
+    <script src="./app.js?v=4"></script>
   </body>
 </html>

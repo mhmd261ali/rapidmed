@@ -6,18 +6,15 @@ import { Screen } from '../../components/Screen';
 import { Banner, MonthField, font } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { formatMoney, latinRun, monthISO, shiftMonthISO } from '../../lib/format';
-import { useI18n } from '../../lib/i18n';
+import { formatMoney, latinRun, monthISO, monthLabel, shiftMonthISO } from '../../lib/format';
+import { plural, useI18n } from '../../lib/i18n';
 import { canSeeIncome } from '../../lib/permissions';
-import type { DashboardReport } from '../../lib/types';
+import type { DashboardPurchaseBars, DashboardReport } from '../../lib/types';
 
 function dollars(value: number | null | undefined) {
-  return latinRun(`$${formatMoney(value).replace(/\u2066|\u2069/g, '')}`);
-}
-
-function percent(part: number, whole: number) {
-  if (!whole) return 0;
-  return Math.round((part / whole) * 100);
+  const amount = Number(value) || 0;
+  const sign = amount < 0 ? '-' : '';
+  return latinRun(`${sign}$${formatMoney(Math.abs(amount)).replace(/\u2066|\u2069/g, '')}`);
 }
 
 function initials(name: string) {
@@ -38,11 +35,23 @@ const PANEL =
       } as const)
     : { backgroundColor: '#ffffff', borderRadius: 24, borderWidth: 1, borderColor: '#C5D7E4' };
 
-type IconName = 'calendar' | 'close' | 'people' | 'cash' | 'outcome' | 'users' | 'check' | 'progress' | 'clock' | 'store' | 'cart' | 'box' | 'visit';
+type IconName = 'calendar' | 'close' | 'people' | 'cash' | 'outcome' | 'users' | 'store' | 'box' | 'visit';
+
+const PURCHASE_SERIES = [
+  { key: 'purchases' as const, label: 'Purchases', color: '#0296B5' },
+  { key: 'pending' as const, label: 'Pending', color: '#e07a45' },
+  { key: 'delivered' as const, label: 'Delivered', color: '#c4921a' },
+  { key: 'paid' as const, label: 'Fully paid', color: '#22a06b' },
+];
+
+function monthTitle(iso: string) {
+  const [year, part] = iso.split('-').map(Number);
+  return monthLabel(year, part - 1);
+}
 
 function DashIcon({ name, color }: { name: IconName; color: string }) {
   if (Platform.OS !== 'web') {
-    const mark = name === 'calendar' ? '◷' : name === 'close' ? '✕' : name === 'cash' ? '$' : name === 'outcome' ? '↓' : name === 'check' ? '✓' : name === 'clock' ? '◷' : name === 'store' ? '⌂' : name === 'cart' ? '🛒' : name === 'box' ? '▣' : name === 'visit' ? '◎' : '☺';
+    const mark = name === 'calendar' ? '◷' : name === 'close' ? '✕' : name === 'cash' ? '$' : name === 'outcome' ? '↓' : name === 'store' ? '⌂' : name === 'box' ? '▣' : name === 'visit' ? '◎' : '☺';
     return (
       <Text style={[font.medium, { color, fontSize: 18, lineHeight: 22 }]}>{mark}</Text>
     );
@@ -83,15 +92,6 @@ function DashIcon({ name, color }: { name: IconName; color: string }) {
         <path d="M4 9v11h16V9" />
         <path d="M9 20v-6h6v6" />
         <path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0" />
-      </svg>
-    );
-  }
-  if (name === 'cart') {
-    return (
-      <svg {...common}>
-        <circle cx="9" cy="21" r="1" />
-        <circle cx="20" cy="21" r="1" />
-        <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
       </svg>
     );
   }
@@ -147,22 +147,6 @@ function DashIcon({ name, color }: { name: IconName; color: string }) {
       </svg>
     );
   }
-  if (name === 'check') {
-    return (
-      <svg {...common}>
-        <circle cx="12" cy="12" r="9" />
-        <polyline points="8 12 11 15 16 9" />
-      </svg>
-    );
-  }
-  if (name === 'progress') {
-    return (
-      <svg {...common}>
-        <circle cx="12" cy="12" r="9" />
-        <polyline points="12 7 12 12 16 14" />
-      </svg>
-    );
-  }
   return (
     <svg {...common}>
       <circle cx="12" cy="12" r="9" />
@@ -215,17 +199,115 @@ function StatCard({
   );
 }
 
-function MixChip({ label, value, color, icon }: { label: string; value: number; color: string; icon: IconName }) {
+function ActualIncomePanel({
+  actualIncome,
+  sales,
+  cost,
+  marginPercent,
+}: {
+  actualIncome: number;
+  sales: number;
+  cost: number;
+  marginPercent: number;
+}) {
   const { t } = useI18n();
   return (
-    <View className="flex-1 items-center rounded-2xl border border-line bg-card px-2 py-3">
-      <DashIcon name={icon} color={color} />
-      <Text style={[font.display, { fontVariant: ['tabular-nums'] }]} className="mt-2 text-xl text-ink">
-        {value}
+    <View style={[PANEL, { flex: 1 }]} className="p-5">
+      <Text style={font.semibold} className="text-lg text-ink">
+        {t('Actual income')}
       </Text>
-      <Text style={font.medium} className="mt-1 text-center text-xs text-mute">
-        {t(label)}
+      <Text style={font.sans} className="mt-1 text-sm text-mute">
+        {t('Profit on paid purchases')}
       </Text>
+      <Text style={[font.display, { fontVariant: ['tabular-nums'] }]} className="mt-4 text-4xl text-ink">
+        {dollars(actualIncome)}
+      </Text>
+      <Text style={[font.medium, { color: '#22a06b' }]} className="mt-2 text-sm">
+        {t('{n}% margin', { n: latinRun(marginPercent) })}
+      </Text>
+      <View className="mt-5" style={{ gap: 10 }}>
+        <View className="flex-row items-center justify-between">
+          <Text style={font.sans} className="text-sm text-mute">
+            {t('Sales')}
+          </Text>
+          <Text style={[font.semibold, { fontVariant: ['tabular-nums'] }]} className="text-sm text-ink">
+            {dollars(sales)}
+          </Text>
+        </View>
+        <View className="flex-row items-center justify-between">
+          <Text style={font.sans} className="text-sm text-mute">
+            {t('Cost')}
+          </Text>
+          <Text style={[font.semibold, { fontVariant: ['tabular-nums'] }]} className="text-sm text-ink">
+            {dollars(cost)}
+          </Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function PurchaseBarsChart({ previous, current }: { previous: DashboardPurchaseBars; current: DashboardPurchaseBars }) {
+  const { t } = useI18n();
+  const groups = [
+    { title: monthTitle(previous.month), data: previous },
+    { title: monthTitle(current.month), data: current },
+  ];
+  const peak = Math.max(
+    1,
+    ...groups.flatMap((group) => PURCHASE_SERIES.map((series) => Number(group.data[series.key]) || 0)),
+  );
+  const chartHeight = 140;
+
+  return (
+    <View style={[PANEL, { flex: 1 }]} className="p-5">
+      <Text style={font.semibold} className="text-lg text-ink">
+        {t('Purchase status')}
+      </Text>
+      <Text style={font.sans} className="mt-1 text-sm text-mute">
+        {t('Previous and current month')}
+      </Text>
+      <View className="mt-5 flex-row" style={{ gap: 20 }}>
+        {groups.map((group) => (
+          <View key={group.data.month} className="flex-1">
+            <Text style={[font.medium, { textAlign: 'center' }]} className="mb-3 text-sm text-ink">
+              {group.title}
+            </Text>
+            <View className="flex-row items-end justify-between" style={{ height: chartHeight }}>
+              {PURCHASE_SERIES.map((series) => {
+                const value = Number(group.data[series.key]) || 0;
+                const height = Math.max(value ? 6 : 2, Math.round((value / peak) * chartHeight));
+                return (
+                  <View key={series.key} className="flex-1 items-center" style={{ paddingHorizontal: 2 }}>
+                    <Text style={[font.semibold, { fontVariant: ['tabular-nums'] }]} className="mb-1 text-xs text-ink">
+                      {latinRun(value)}
+                    </Text>
+                    <View
+                      style={{
+                        width: '100%',
+                        maxWidth: 28,
+                        height,
+                        borderRadius: 8,
+                        backgroundColor: series.color,
+                      }}
+                    />
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        ))}
+      </View>
+      <View className="mt-5 flex-row flex-wrap" style={{ gap: 12 }}>
+        {PURCHASE_SERIES.map((series) => (
+          <View key={series.key} className="flex-row items-center">
+            <View style={{ width: 10, height: 10, borderRadius: 999, backgroundColor: series.color, marginRight: 6 }} />
+            <Text style={font.medium} className="text-xs text-mute">
+              {t(series.label)}
+            </Text>
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
@@ -260,11 +342,33 @@ export default function DashboardScreen() {
   const totalPharmacies = report?.totalPharmacies ?? 0;
   const totalVisits = report?.totalVisits ?? 0;
   const visitedPharmacies = report?.visitedPharmacies ?? 0;
-  const notVisited = report?.notVisited ?? Math.max(totalPharmacies - visitedPharmacies, 0);
-  const totalPurchases = report?.totalPurchases ?? 0;
   const pharmacies = report?.pharmacies ?? [];
-  const mix = totalPharmacies ? percent(visitedPharmacies, totalPharmacies) : 0;
-  const topPharmacies = pharmacies.slice(0, 8);
+  const emptyBars: DashboardPurchaseBars = {
+    month: shiftMonthISO(month, -1),
+    purchases: 0,
+    pending: 0,
+    delivered: 0,
+    paid: 0,
+  };
+  const purchaseBars = {
+    previous: report?.purchaseBars?.previous ?? { ...emptyBars, month: shiftMonthISO(month, -1) },
+    current: report?.purchaseBars?.current ?? { ...emptyBars, month, purchases: 0 },
+  };
+  const topByVisits = [...pharmacies]
+    .filter((pharmacy) => pharmacy.visits > 0)
+    .sort((left, right) => right.visits - left.visits || left.name.localeCompare(right.name))
+    .slice(0, 8);
+  const topByPurchases = [...pharmacies]
+    .filter((pharmacy) => pharmacy.purchases > 0 || pharmacy.spent > 0)
+    .sort((left, right) => right.spent - left.spent || right.purchases - left.purchases || left.name.localeCompare(right.name))
+    .slice(0, 8);
+  const salesTotal = report?.totalIncome ?? 0;
+  const actualIncome = report?.actualIncome ?? 0;
+  const purchaseCost = report?.purchaseCost ?? 0;
+  const marginPercent = report?.marginPercent ?? 0;
+  const totalOutcome = report?.totalOutcome ?? 0;
+  const profit = salesTotal - totalOutcome;
+  const profitPositive = profit >= 0;
 
   const stats = [
     {
@@ -285,20 +389,20 @@ export default function DashboardScreen() {
       icon: 'visit' as const,
       iconColor: '#22a06b',
     },
-    {
-      label: 'Purchases',
-      value: String(totalPurchases),
-      hint: dollars(report?.totalIncome ?? 0),
-      hintColor: '#c4921a',
-      tint: '#fbf6e0',
-      icon: 'cart' as const,
-      iconColor: '#c4921a',
-    },
     ...(showIncome
       ? [
           {
+            label: 'Profit',
+            value: dollars(profit),
+            hint: 'Income minus expenses',
+            hintColor: profitPositive ? '#22a06b' : '#9b3b36',
+            tint: profitPositive ? '#e7f8ef' : '#f8eceb',
+            icon: 'cash' as const,
+            iconColor: profitPositive ? '#22a06b' : '#9b3b36',
+          },
+          {
             label: 'Income',
-            value: dollars(report?.totalIncome ?? 0),
+            value: dollars(salesTotal),
             hint: 'Pharmacy purchases',
             hintColor: '#c4921a',
             tint: '#fbf6e0',
@@ -307,7 +411,7 @@ export default function DashboardScreen() {
           },
           {
             label: 'Expenses',
-            value: dollars(report?.totalOutcome ?? 0),
+            value: dollars(totalOutcome),
             hint: 'Salaries, rent, services, equipment',
             hintColor: '#9b3b36',
             tint: '#f8eceb',
@@ -362,61 +466,102 @@ export default function DashboardScreen() {
 
       <View className="mb-5 flex-row flex-wrap" style={{ marginHorizontal: -8 }}>
         {stats.map((card) => (
-          <View key={card.label} style={{ paddingHorizontal: 8, paddingBottom: 16, flexGrow: 1, flexBasis: wide ? (showIncome ? '18%' : '22%') : '46%', minWidth: 150 }}>
+          <View key={card.label} style={{ paddingHorizontal: 8, paddingBottom: 16, flexGrow: 1, flexBasis: wide ? (showIncome ? '18%' : '30%') : '46%', minWidth: 150 }}>
             <StatCard {...card} />
           </View>
         ))}
       </View>
 
-      <View className="mb-5">
-        <View style={PANEL}>
-          <View className="p-5">
-            <Text style={font.semibold} className="text-lg text-ink">
-              {t('Pharmacies visited')}
-            </Text>
-            <Text style={font.display} className="mt-2 text-4xl text-ink">
-              {mix}%
-            </Text>
-            <Text style={font.sans} className="mb-4 text-sm text-mute">
-              {t('visited this month')}
-            </Text>
-            <View className="flex-row" style={{ marginHorizontal: -4 }}>
-              <View className="flex-1" style={{ paddingHorizontal: 4 }}>
-                <MixChip label="Visited" value={visitedPharmacies} color="#22a06b" icon="check" />
-              </View>
-              <View className="flex-1" style={{ paddingHorizontal: 4 }}>
-                <MixChip label="Not visited yet" value={notVisited} color="#e07a45" icon="clock" />
-              </View>
-            </View>
+      <View className={wide ? 'mb-5 flex-row' : 'mb-5'} style={wide ? { gap: 16, alignItems: 'stretch' } : { gap: 16 }}>
+        {showIncome ? (
+          <View style={wide ? { flex: 0.9 } : undefined}>
+            <ActualIncomePanel
+              actualIncome={actualIncome}
+              sales={salesTotal}
+              cost={purchaseCost}
+              marginPercent={marginPercent}
+            />
           </View>
+        ) : null}
+        <View style={wide ? { flex: showIncome ? 1.4 : 1 } : undefined}>
+          <PurchaseBarsChart previous={purchaseBars.previous} current={purchaseBars.current} />
         </View>
       </View>
 
-      <View>
-        <View style={PANEL}>
+      <View className={wide ? 'flex-row' : undefined} style={wide ? { gap: 16, alignItems: 'stretch' } : undefined}>
+        <View style={[PANEL, wide ? { flex: 1 } : { marginBottom: 16 }]}>
           <View className="flex-row items-center justify-between px-5 pb-2 pt-5">
             <Text style={font.semibold} className="text-lg text-ink">
-              {t('Pharmacies')}
+              {t('Visits')}
             </Text>
-            <Pressable accessibilityRole="button" onPress={() => router.push('/pharmacies')}>
+            <Pressable accessibilityRole="button" onPress={() => router.push('/calendar')}>
               <Text style={font.medium} className="text-sm text-moss">
                 {t('View all')}
               </Text>
             </Pressable>
           </View>
-          {topPharmacies.length === 0 ? (
+          {topByVisits.length === 0 ? (
             <Text style={font.sans} className="px-5 pb-5 text-sm text-mute">
-              {t('No pharmacies yet.')}
+              {t('No visits this month.')}
             </Text>
           ) : (
-            topPharmacies.map((pharmacy) => {
+            topByVisits.map((pharmacy) => {
               const place = [t(pharmacy.governorate), pharmacy.village].filter(Boolean).join(' · ');
-              const detail = [place, pharmacy.visits ? `${pharmacy.visits} ${t(pharmacy.visits === 1 ? 'Visit' : 'Visits')}` : null, pharmacy.spent ? dollars(pharmacy.spent) : null]
+              return (
+                <Pressable
+                  key={`visit-${pharmacy.id}`}
+                  accessibilityRole="button"
+                  onPress={() => router.push(`/pharmacies/${pharmacy.id}`)}
+                  className="flex-row items-center border-t border-line bg-card px-5 py-3"
+                >
+                  <View className="me-3 h-10 w-10 items-center justify-center rounded-full bg-sand">
+                    <Text style={font.semibold} className="text-sm text-pine">
+                      {initials(pharmacy.name ?? 'P')}
+                    </Text>
+                  </View>
+                  <View className="me-3 flex-1">
+                    <Text style={[font.semibold, nameAlign]} className="text-sm text-ink">
+                      {pharmacy.name}
+                    </Text>
+                    {place ? (
+                      <Text style={[font.sans, nameAlign]} className="mt-0.5 text-xs text-mute">
+                        {place}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Text style={[font.semibold, { fontVariant: ['tabular-nums'] }]} className="text-sm text-ink">
+                    {latinRun(pharmacy.visits)}
+                  </Text>
+                </Pressable>
+              );
+            })
+          )}
+        </View>
+
+        <View style={[PANEL, wide ? { flex: 1 } : undefined]}>
+          <View className="flex-row items-center justify-between px-5 pb-2 pt-5">
+            <Text style={font.semibold} className="text-lg text-ink">
+              {t('Purchases')}
+            </Text>
+            <Pressable accessibilityRole="button" onPress={() => router.push('/purchases')}>
+              <Text style={font.medium} className="text-sm text-moss">
+                {t('View all')}
+              </Text>
+            </Pressable>
+          </View>
+          {topByPurchases.length === 0 ? (
+            <Text style={font.sans} className="px-5 pb-5 text-sm text-mute">
+              {t('No purchases this month.')}
+            </Text>
+          ) : (
+            topByPurchases.map((pharmacy) => {
+              const place = [t(pharmacy.governorate), pharmacy.village].filter(Boolean).join(' · ');
+              const detail = [place, pharmacy.purchases ? plural(pharmacy.purchases, '1 purchase', '{n} purchases') : null]
                 .filter(Boolean)
                 .join(' · ');
               return (
                 <Pressable
-                  key={pharmacy.id}
+                  key={`purchase-${pharmacy.id}`}
                   accessibilityRole="button"
                   onPress={() => router.push(`/pharmacies/${pharmacy.id}`)}
                   className="flex-row items-center border-t border-line bg-card px-5 py-3"
@@ -436,8 +581,8 @@ export default function DashboardScreen() {
                       </Text>
                     ) : null}
                   </View>
-                  <Text style={[font.semibold, { fontVariant: ['tabular-nums'] }]} className="text-sm text-ink">
-                    {pharmacy.visits}
+                  <Text style={[font.semibold, { fontVariant: ['tabular-nums'] }]} className="text-sm text-pine">
+                    {dollars(pharmacy.spent)}
                   </Text>
                 </Pressable>
               );

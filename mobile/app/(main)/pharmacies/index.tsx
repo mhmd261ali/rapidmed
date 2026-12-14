@@ -1,9 +1,9 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 
 import { Screen } from '../../../components/Screen';
-import { Banner, Button, Chip, DateField, Field, PageTitle, font } from '../../../components/ui';
+import { Banner, Button, Chip, DateField, Field, LIST_PAGE_SIZE, ListPager, PageTitle, font, paginate } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { downloadCsv } from '../../../lib/files';
 import { formatLong, todayISO, WIDE } from '../../../lib/format';
@@ -45,6 +45,11 @@ export default function PharmaciesScreen() {
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [page, setPage] = useState(0);
+
+  useEffect(() => {
+    setPage(0);
+  }, [query, governorate]);
 
   const load = useCallback(async () => {
     setError(null);
@@ -147,6 +152,8 @@ export default function PharmaciesScreen() {
     }
   }
 
+  const { pageCount, safePage, rows: pageRows } = paginate(pharmacies, page, LIST_PAGE_SIZE);
+
   const list = (
     <View className={wide ? 'me-8 flex-1' : ''}>
       <Field label="Search" value={query} onChangeText={setQuery} placeholder="Name or village" autoCapitalize="words" />
@@ -155,37 +162,40 @@ export default function PharmaciesScreen() {
           {t('No pharmacies match these filters.')}
         </Text>
       ) : (
-        pharmacies.map((pharmacy) => {
-          const place = pharmacy.village || pharmacy.city;
-          return (
-            <Pressable
-              key={pharmacy.id}
-              accessibilityRole="button"
-              accessibilityLabel={pharmacy.name}
-              onPress={() => router.push(`/pharmacies/${pharmacy.id}`)}
-              className="mb-2 rounded-2xl border border-line bg-card px-4 py-3"
-            >
-              <View className="flex-row items-start justify-between">
-                <View className="me-3 flex-1">
-                  <Text style={[font.semibold, nameAlign]} className="text-base text-ink">
-                    {pharmacy.name}
-                  </Text>
-                  <Text style={[font.sans, nameAlign]} className="mt-1 text-sm text-mute">
-                    {[place, pharmacy.phone, pharmacy.email].filter(Boolean).join(' · ')}
-                  </Text>
-                  <Text style={[font.sans, nameAlign]} className="mt-1 text-sm text-mute">
-                    {pharmacy.lastVisit ? `${t('Last visit')} · ${formatLong(pharmacy.lastVisit)}` : t('No visit yet')}
-                  </Text>
+        <>
+          {pageRows.map((pharmacy) => {
+            const place = pharmacy.village || pharmacy.city;
+            return (
+              <Pressable
+                key={pharmacy.id}
+                accessibilityRole="button"
+                accessibilityLabel={pharmacy.name}
+                onPress={() => router.push(`/pharmacies/${pharmacy.id}`)}
+                className="mb-2 rounded-2xl border border-line bg-card px-4 py-3"
+              >
+                <View className="flex-row items-start justify-between">
+                  <View className="me-3 flex-1">
+                    <Text style={[font.semibold, nameAlign]} className="text-base text-ink">
+                      {pharmacy.name}
+                    </Text>
+                    <Text style={[font.sans, nameAlign]} className="mt-1 text-sm text-mute">
+                      {[place, pharmacy.phone, pharmacy.email].filter(Boolean).join(' · ')}
+                    </Text>
+                    <Text style={[font.sans, nameAlign]} className="mt-1 text-sm text-mute">
+                      {pharmacy.lastVisit ? `${t('Last visit')} · ${formatLong(pharmacy.lastVisit)}` : t('No visit yet')}
+                    </Text>
+                  </View>
+                  <View className="rounded-full bg-sand px-2.5 py-1">
+                    <Text style={font.medium} className="text-xs text-pine">
+                      {t(pharmacy.governorate)}
+                    </Text>
+                  </View>
                 </View>
-                <View className="rounded-full bg-sand px-2.5 py-1">
-                  <Text style={font.medium} className="text-xs text-pine">
-                    {t(pharmacy.governorate)}
-                  </Text>
-                </View>
-              </View>
-            </Pressable>
-          );
-        })
+              </Pressable>
+            );
+          })}
+          <ListPager page={safePage} pageCount={pageCount} onChange={setPage} />
+        </>
       )}
     </View>
   );

@@ -4,14 +4,12 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 
 import { InstrumentPhoto } from '../../../components/InstrumentPhoto';
 import { Screen } from '../../../components/Screen';
-import { Banner, Button, Field, FilterIcon, PageTitle, font } from '../../../components/ui';
+import { Banner, Button, Field, FilterIcon, LIST_PAGE_SIZE, ListPager, PageTitle, font, paginate } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { WIDE } from '../../../lib/format';
 import { useI18n } from '../../../lib/i18n';
 import { chargedPrice, chosenItems, dollars, fromEquipment, overStockError, readDiscount, readPrice, readQuantity, usePurchaseDraft, type Draft } from '../../../lib/purchaseDraft';
 import type { Pharmacy } from '../../../lib/types';
-
-const PAGE_SIZE = 25;
 
 export default function PurchaseScreen() {
   const { t, nameAlign } = useI18n();
@@ -29,11 +27,16 @@ export default function PurchaseScreen() {
   const [filterOpen, setFilterOpen] = useState(false);
   const [inStockOnly, setInStockOnly] = useState(false);
   const [page, setPage] = useState(0);
+  const [pharmacyPage, setPharmacyPage] = useState(0);
   const [openIds, setOpenIds] = useState<number[]>([]);
   const [pharmacies, setPharmacies] = useState<Pharmacy[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPharmacyPage(0);
+  }, [query]);
 
   const loadEquipment = useCallback(async () => {
     const data = await api.instruments();
@@ -138,9 +141,8 @@ export default function PurchaseScreen() {
     });
   }, [lines, itemQuery, category, sort, inStockOnly]);
 
-  const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
-  const safePage = Math.min(page, pageCount - 1);
-  const pageRows = visible.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+  const { pageCount, safePage, rows: pageRows } = paginate(visible, page, LIST_PAGE_SIZE);
+  const pharmacyPages = paginate(pharmacies, pharmacyPage, LIST_PAGE_SIZE);
   const photos = useMemo(() => new Map(catalog.map((item) => [item.id, item.hasImage])), [catalog]);
 
   function confirm() {
@@ -201,26 +203,29 @@ export default function PurchaseScreen() {
               {t('No pharmacies match these filters.')}
             </Text>
           ) : (
-            pharmacies.map((item) => (
-              <Pressable
-                key={item.id}
-                accessibilityRole="button"
-                onPress={() => {
-                  setPharmacy(item);
-                  setMessage(null);
-                  setFormError(null);
-                }}
-                className="mb-2 rounded-2xl border border-line bg-card px-4 py-3"
-              >
-                <Text style={[font.semibold, nameAlign]} className="text-base text-ink">
-                  {item.name}
-                </Text>
-                <Text style={[font.sans, nameAlign]} className="mt-0.5 text-sm text-mute">
-                  {t(item.governorate)}
-                  {item.village || item.city ? ` · ${item.village || item.city}` : ''}
-                </Text>
-              </Pressable>
-            ))
+            <>
+              {pharmacyPages.rows.map((item) => (
+                <Pressable
+                  key={item.id}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setPharmacy(item);
+                    setMessage(null);
+                    setFormError(null);
+                  }}
+                  className="mb-2 rounded-2xl border border-line bg-card px-4 py-3"
+                >
+                  <Text style={[font.semibold, nameAlign]} className="text-base text-ink">
+                    {item.name}
+                  </Text>
+                  <Text style={[font.sans, nameAlign]} className="mt-0.5 text-sm text-mute">
+                    {t(item.governorate)}
+                    {item.village || item.city ? ` · ${item.village || item.city}` : ''}
+                  </Text>
+                </Pressable>
+              ))}
+              <ListPager page={pharmacyPages.safePage} pageCount={pharmacyPages.pageCount} onChange={setPharmacyPage} />
+            </>
           )}
         </View>
       )}
@@ -478,29 +483,7 @@ export default function PurchaseScreen() {
                   );
                 })
               )}
-              {pageCount > 1 ? (
-                <View className="mb-6 mt-2 flex-row items-center justify-between">
-                  <Pressable accessibilityRole="button" disabled={safePage === 0} onPress={() => setPage(safePage - 1)} className="rounded-full border border-line px-3 py-2" style={{ opacity: safePage === 0 ? 0.4 : 1 }}>
-                    <Text style={font.medium} className="text-sm text-pine">
-                      {t('Previous')}
-                    </Text>
-                  </Pressable>
-                  <Text style={font.sans} className="text-sm text-mute">
-                    {t('Page {page} of {pages}', { page: safePage + 1, pages: pageCount })}
-                  </Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={safePage >= pageCount - 1}
-                    onPress={() => setPage(safePage + 1)}
-                    className="rounded-full border border-line px-3 py-2"
-                    style={{ opacity: safePage >= pageCount - 1 ? 0.4 : 1 }}
-                  >
-                    <Text style={font.medium} className="text-sm text-pine">
-                      {t('Next')}
-                    </Text>
-                  </Pressable>
-                </View>
-              ) : null}
+              <ListPager page={safePage} pageCount={pageCount} onChange={setPage} />
             </>
           )}
 
