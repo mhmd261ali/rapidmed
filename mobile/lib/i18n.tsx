@@ -262,6 +262,7 @@ const AR: Record<string, string> = {
   'Small description must be 240 characters or fewer.': 'يجب أن يكون الوصف القصير 240 حرفاً أو أقل.',
   'Description must be 4000 characters or fewer.': 'يجب أن يكون الوصف 4000 حرف أو أقل.',
   'Equipment saved.': 'تم حفظ المعدة.',
+  Saved: 'تم الحفظ',
   'Enter the quantity.': 'أدخل الكمية.',
   'Could not save the equipment.': 'تعذر حفظ المعدة.',
   'Could not open this equipment.': 'تعذر فتح هذه المعدة.',

@@ -54,13 +54,17 @@ export default function EditEquipmentScreen() {
   const [formError, setFormError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [saveLocked, setSaveLocked] = useState(false);
   const pickingCategory = useRef(false);
   const pickingSubcategory = useRef(false);
   const slideWidth = Math.min(width - 72, 420);
 
   useEffect(() => {
     if (!message) return;
-    const timer = setTimeout(() => setMessage(null), 3000);
+    const timer = setTimeout(() => {
+      setMessage(null);
+      setSaveLocked(false);
+    }, 3000);
     return () => clearTimeout(timer);
   }, [message]);
 
@@ -228,11 +232,13 @@ export default function EditEquipmentScreen() {
       setPhotoReload((current) => current + 1);
       setActiveSlide(0);
       setMessage('Equipment saved.');
+      setSaveLocked(true);
       const list = await api.instruments();
       setCategories(list.categories);
       setSubcategories(list.subcategories || []);
     } catch (reason) {
       setFormError(reason instanceof Error ? reason.message : 'Could not save the equipment.');
+      setSaveLocked(false);
     } finally {
       setBusy(false);
     }
@@ -493,7 +499,11 @@ export default function EditEquipmentScreen() {
           <Field label="Price" value={price} onChangeText={setPrice} keyboardType="decimal-pad" placeholder="0" />
           <Field label="Price paid" value={paidPrice} onChangeText={setPaidPrice} keyboardType="decimal-pad" placeholder="0" />
           <Field label="Quantity" value={quantity} onChangeText={setQuantity} keyboardType="number-pad" placeholder="0" />
-          <Button label={busy ? 'Saving…' : 'Save equipment'} disabled={busy} onPress={() => void save()} />
+          <Button
+            label={busy ? 'Saving…' : saveLocked ? 'Saved' : 'Save equipment'}
+            disabled={busy || saveLocked}
+            onPress={() => void save()}
+          />
         </View>
       ) : null}
     </Screen>
