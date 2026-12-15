@@ -27,7 +27,7 @@
                 </svg>
                 <span>Categories</span>
               </button>
-              <button id="subcategory-filter" class="filter-button" type="button" aria-haspopup="dialog" aria-controls="subcategory-popup" aria-expanded="false">
+              <button id="subcategory-filter" class="filter-button" type="button" hidden aria-haspopup="dialog" aria-controls="subcategory-popup" aria-expanded="false">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
                 </svg>
@@ -64,7 +64,7 @@
         </div>
 
         <div id="category-chips" class="chips" aria-label="Filter by category"></div>
-        <div id="subcategory-chips" class="chips" aria-label="Filter by sub-category"></div>
+        <div id="subcategory-chips" class="chips" hidden aria-label="Filter by sub-category"></div>
 
         <p id="result-count" class="result-count" aria-live="polite"></p>
         <div id="status" class="status" aria-live="polite">Loading equipments…</div>
@@ -105,6 +105,6 @@
     </div>
 
     <script src="./config.js"></script>
-    <script src="./app.js?v=4"></script>
+    <script src="./app.js?v=5"></script>
   </body>
 </html>

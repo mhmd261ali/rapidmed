@@ -69,16 +69,18 @@
     return '<span class="no-photo" aria-hidden="true">' + initial + '</span>';
   }
 
+  function categoryChosen() {
+    return state.category && state.category !== 'All';
+  }
+
   function filterSubcategories() {
-    var source =
-      state.category === 'All'
-        ? state.items
-        : state.items.filter(function (item) {
-            return item.category === state.category;
-          });
+    if (!categoryChosen()) return [];
     return Array.from(
       new Set(
-        source
+        state.items
+          .filter(function (item) {
+            return item.category === state.category;
+          })
           .map(function (item) {
             return String(item.subcategory || '').trim();
           })
@@ -130,7 +132,21 @@
       .join('');
     els.filter.classList.toggle('active', state.category !== 'All');
 
+    var showSubs = categoryChosen();
+    if (!showSubs) {
+      state.subcategory = 'All';
+      els.subchips.innerHTML = '';
+      els.subchips.hidden = true;
+      els.suboptions.innerHTML = '';
+      els.subfilter.hidden = true;
+      els.subfilter.classList.remove('active');
+      closeSubcategoryPopup();
+      return;
+    }
+
     var subNames = ['All'].concat(filterSubcategories());
+    els.subchips.hidden = false;
+    els.subfilter.hidden = false;
     els.subchips.innerHTML = subNames
       .map(function (name) {
         return (
@@ -163,6 +179,7 @@
   }
 
   function openSubcategories() {
+    if (!categoryChosen()) return;
     closeCategoryPopup();
     renderChips();
     els.subpopup.hidden = false;
@@ -377,7 +394,7 @@
     els.detailView.hidden = true;
     els.listView.hidden = false;
     els.filter.hidden = false;
-    els.subfilter.hidden = false;
+    els.subfilter.hidden = !categoryChosen();
     document.title = 'Rapid Med — Equipment Catalog';
   }
 
